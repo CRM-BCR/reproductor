@@ -37,7 +37,7 @@ label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
 input,select{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg)}
 input:focus{border-color:var(--blue)}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
-.tel{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px}
+.tel{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px}
 .btn{display:block;width:100%;min-height:50px;border:0;border-radius:14px;background:var(--sun);color:var(--sunInk);font-weight:800;margin-top:20px}
 .btn.alt{background:var(--blue2);color:var(--ink)}
 .link{background:none;border:0;color:var(--blue);font-weight:700;padding:12px 0;min-height:44px;text-decoration:underline}
@@ -93,6 +93,9 @@ main{max-width:1100px;margin:auto;padding:24px 20px}
 .inst p{margin:0;flex:1;font-weight:700;font-size:15px}
 .inst .btn{width:auto;margin:0;min-height:44px;padding:0 18px}
 .steps{padding-left:22px}.steps li{margin:8px 0}
+#net{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:6px;background:#ffffff;color:#141a2b;border-radius:30px;padding:5px 12px;font-size:13px;font-weight:700;box-shadow:0 4px 14px #0003;white-space:nowrap}
+#net::before{content:'';width:9px;height:9px;border-radius:50%;background:#1fa35b}
+#net.off{background:#141a2b;color:#fff}#net.off::before{background:#9aa3b5}
 .sample{color:var(--mute);font-size:13px;margin-top:22px}
 /* player */
 #player{position:fixed;left:0;right:0;bottom:0;background:var(--blue);color:#fff;padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:20}
@@ -114,6 +117,7 @@ main{max-width:1100px;margin:auto;padding:24px 20px}
 <body>
 
 <div id="toast" class="hide" role="status"></div>
+<div id="net" role="status" aria-live="polite">En línea</div>
 
 <section id="auth">
   <div class="band"><div class="in">
@@ -148,14 +152,8 @@ main{max-width:1100px;margin:auto;padding:24px 20px}
       <label for="rT">Número de teléfono</label>
       <div class="tel">
         <select id="rC" aria-label="Código de país"></select>
-        <input id="rT" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="10 dígitos" required>
+        <input id="rT" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Ej. 4122676055" required>
       </div>
-      <label>¿Dónde quieres recibir tu código?</label>
-      <div class="choice">
-        <label><input type="radio" name="via" value="email" checked> Correo</label>
-        <label class="off"><input type="radio" name="via" value="sms" disabled> SMS <small class="note">(aún no disponible)</small></label>
-      </div>
-      <p class="note">Por ahora el código llega solo por correo. El SMS cuesta por cada mensaje.</p>
       <div class="msg" id="rM"></div>
       <button class="btn">Enviar código</button>
       <button type="button" class="link" data-go="welcome">Volver</button>
@@ -235,12 +233,27 @@ const KEY='cantico.cuentas';
 let saved;try{saved=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){saved=[]}
 const saveList=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}};
 const remember=p=>{saved=saved.filter(x=>x.id!==p.id);saved.unshift({id:p.id,nombre:p.nombre,apellido:p.apellido,email:p.email});saveList()};
-let me=null,linkUser=null; // perfil del usuario con sesión
+let me=null,linkUser=null;
+const VK='reproductor.boveda',AUTH_KEY='sb-ilcayolqpauxddfbpmrd-auth-token';
+let vault;try{vault=JSON.parse(localStorage.getItem(VK))||{}}catch(e){vault={}}
+const saveVault=()=>{try{localStorage.setItem(VK,JSON.stringify(vault))}catch(e){}};
+async function pinHash(pin,salt){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+  const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:150000,hash:'SHA-256'},k,256);
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function vaultPin(id,pin){try{const salt=crypto.randomUUID();vault[id]={...(vault[id]||{}),salt,pin:await pinHash(pin,salt)};saveVault()}catch(e){}}
+function vaultSession(s){if(s&&s.user){vault[s.user.id]={...(vault[s.user.id]||{}),session:s};saveVault()}}
+sb.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='TOKEN_REFRESHED'||ev==='SIGNED_IN'))setTimeout(()=>vaultSession(s),0)});
+const online=()=>navigator.onLine!==false;
+const needNet=()=>{if(online())return false;toast('Necesitas internet para hacer esto.');return true}; // perfil del usuario con sesión
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const digits=s=>String(s).replace(/\D/g,'');
 const COUNTRIES=[['52','México'],['1','EE. UU.'],['57','Colombia'],['51','Perú'],['54','Argentina'],['56','Chile'],['58','Venezuela'],['593','Ecuador'],['502','Guatemala'],['503','El Salvador'],['504','Honduras'],['505','Nicaragua'],['506','Costa Rica'],['507','Panamá'],['591','Bolivia'],['595','Paraguay'],['598','Uruguay'],['809','R. Dominicana'],['34','España']];
 $('#rC').innerHTML=COUNTRIES.map(([c,n])=>`<option value="${c}">+${c} ${n}</option>`).join('');
+try{const R={MX:'52',US:'1',CO:'57',PE:'51',AR:'54',CL:'56',VE:'58',EC:'593',GT:'502',SV:'503',HN:'504',NI:'505',CR:'506',PA:'507',BO:'591',PY:'595',UY:'598',DO:'809',ES:'34'}[(navigator.language.split('-')[1]||'').toUpperCase()];if(R)$('#rC').value=R}catch(e){}
+const fmtTel=t=>{const c=COUNTRIES.map(x=>x[0]).sort((x,y)=>y.length-x.length).find(x=>String(t).startsWith(x));return c?'+'+c+' '+String(t).slice(c.length):'+'+t};
 const initials=a=>(a.nombre[0]+a.apellido[0]).toUpperCase();
 const busy=(btn,on)=>{if(!btn)return;btn.disabled=on;btn.style.opacity=on?.6:1};
 
@@ -283,8 +296,8 @@ $('#resend').addEventListener('click',async()=>{if(!pending)return;try{await sen
 
 $('#fReg').addEventListener('submit',async e=>{
   e.preventDefault();const m=$('#rM'),btn=e.submitter;
-  const d={nombre:$('#rN').value.trim(),apellido:$('#rA').value.trim(),email:$('#rE').value.trim().toLowerCase(),telefono:$('#rC').value+digits($('#rT').value)};
-  const local=digits($('#rT').value);
+  const d={nombre:$('#rN').value.trim(),apellido:$('#rA').value.trim(),email:$('#rE').value.trim().toLowerCase(),telefono:$('#rC').value+digits($('#rT').value).replace(/^0+/,'')};
+  const local=digits($('#rT').value).replace(/^0+/,'');
   if(!d.nombre||!d.apellido)return m.textContent='Escribe tu nombre y tu apellido.';
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))return m.textContent='Revisa tu correo, parece incompleto.';
   if(local.length<7||local.length>12)return m.textContent='Escribe tu número de teléfono sin espacios.';
@@ -326,22 +339,34 @@ $('#fPin').addEventListener('submit',async e=>{
   }
   const {error}=await sb.auth.updateUser({password:a,data:{pin_listo:true}});
   if(error){busy(btn,false);return m.textContent='No pudimos guardar tu PIN. Intenta otra vez.'}
+  await vaultPin(u0.id,a);
   busy(btn,false);pending=null;try{localStorage.removeItem('reproductor.pendiente')}catch(e){}$('#fReg').reset();start();
 });
 
 /* ---------- entrar con correo o teléfono + PIN ---------- */
+async function offlineLogin(u,pin,m){
+  u=u.toLowerCase();const d=digits(u);
+  const id=Object.keys(vault).find(k=>{const p=vault[k].profile;return p&&(u.includes('@')?p.email===u:d.length>=7&&p.telefono.endsWith(d))});
+  const v=id&&vault[id];
+  if(!v||!v.pin||!v.session){$('#lP').value='';return m.textContent='Sin internet solo puedes entrar a cuentas que ya usaste en este teléfono.'}
+  if(await pinHash(pin,v.salt)!==v.pin){$('#lP').value='';return m.textContent='PIN incorrecto.'}
+  try{localStorage.setItem(AUTH_KEY,JSON.stringify(v.session))}catch(e){}
+  location.reload();
+}
 $('#fLog').addEventListener('submit',async e=>{
-  e.preventDefault();const m=$('#lM'),btn=e.submitter;const u=$('#lU').value.trim(),pin=$('#lP').value;
+  e.preventDefault();const m=$('#lM'),btn=e.submitter;let u=$('#lU').value.trim();const pin=$('#lP').value;if(!u.includes('@'))u=digits(u).replace(/^0+/,'');
   if(!u)return m.textContent='Escribe tu correo o teléfono.';
   if(!/^\d{6}$/.test(pin))return m.textContent='Tu PIN tiene 6 números.';
   busy(btn,true);
+  if(!online()){await offlineLogin(u,pin,m);return busy(btn,false)}
   try{
     const r=await fetch(SB_URL+'/functions/v1/entrar',{method:'POST',headers:{'content-type':'application/json',apikey:SB_KEY},body:JSON.stringify({usuario:u,pin})});
     const j=await r.json();
     if(!r.ok)throw new Error(r.status===429?'Demasiados intentos. Espera unos minutos.':j.error||'No pudimos entrar.');
     await sb.auth.setSession({access_token:j.session.access_token,refresh_token:j.session.refresh_token});
+    const {data:{session:ns}}=await sb.auth.getSession();if(ns){vaultSession(ns);await vaultPin(ns.user.id,pin)}
     $('#lP').value='';await start();
-  }catch(err){m.textContent=err.message==='Failed to fetch'?'Sin conexión. Revisa tu internet.':err.message;$('#lP').value=''}
+  }catch(err){if(err instanceof TypeError){await offlineLogin(u,pin,m)}else{m.textContent=err.message;$('#lP').value=''}}
   busy(btn,false);
 });
 $('#forgot').addEventListener('click',async()=>{
@@ -408,19 +433,49 @@ let songs=[],lists=[],authors={},links={};
 const who=id=>id===(me&&me.id)?'ti':(authors[id]||'Usuario');
 const toTrack=s=>({id:s.id,title:s.title,artist:(s.artist?s.artist+' · ':'')+'Subida por '+who(s.owner),path:s.path,owner:s.owner});
 async function loadAll(){
-  const [a,b,c]=await Promise.all([
+  const CK='reproductor.datos.'+me.id;
+  const fromCache=()=>{try{const c=JSON.parse(localStorage.getItem(CK));if(c){songs=c.songs;lists=c.lists;authors=c.authors}}catch(e){}};
+  if(!online())return fromCache();
+  let a,b,c;
+  try{[a,b,c]=await Promise.all([
     sb.from('songs').select('id,owner,title,artist,path,created_at').order('created_at',{ascending:false}).limit(500),
     sb.from('playlists').select('id,owner,name,created_at,playlist_songs(song_id,position)').order('created_at',{ascending:false}),
-    sb.from('autores').select('id,nombre_publico')]);
+    sb.from('autores').select('id,nombre_publico')])}catch(e){return fromCache()}
+  if(a.error||b.error||c.error)return fromCache();
   songs=a.data||[];lists=(b.data||[]).map(l=>({...l,songs:(l.playlist_songs||[]).sort((x,y)=>x.position-y.position).map(x=>x.song_id)}));
   authors=Object.fromEntries((c.data||[]).map(x=>[x.id,x.nombre_publico]));
+  saveCache();
+}
+function saveCache(){if(me)try{localStorage.setItem('reproductor.datos.'+me.id,JSON.stringify({songs,lists,authors}))}catch(e){}}
+const SC='reproductor-canciones',LIMITE=400*1024*1024; // hasta 400 MB de canciones guardadas
+let smeta;try{smeta=JSON.parse(localStorage.getItem('reproductor.guardadas'))||{}}catch(e){smeta={}}
+const saveMeta=()=>{try{localStorage.setItem('reproductor.guardadas',JSON.stringify(smeta))}catch(e){}};
+async function cachedBlob(id){try{const r=await (await caches.open(SC)).match('cancion/'+id);if(r){smeta[id]&&(smeta[id].t=Date.now(),saveMeta());return await r.blob()}}catch(e){}return null}
+async function download(t){
+  const {data}=await sb.storage.from('canciones').createSignedUrl(t.path,600);
+  if(!data)throw new Error('No pudimos cargar la canción.');
+  const r=await fetch(data.signedUrl);if(!r.ok)throw new Error('No pudimos cargar la canción.');
+  const blob=await r.blob();
+  try{const c=await caches.open(SC);await c.put('cancion/'+t.id,new Response(blob,{headers:{'content-type':blob.type||'audio/mpeg'}}));
+    smeta[t.id]={size:blob.size,t:Date.now()};
+    let total=Object.values(smeta).reduce((a,x)=>a+x.size,0);
+    for(const [id] of Object.entries(smeta).sort((x,y)=>x[1].t-y[1].t)){if(total<=LIMITE)break;if(id===t.id)continue;await c.delete('cancion/'+id);total-=smeta[id].size;delete smeta[id]}
+    saveMeta()}catch(e){}
+  return blob;
 }
 async function srcFor(t){
   if(t.hymn)return links[t.id]||(links[t.id]=render(t.hymn));
-  if(links[t.id]&&links[t.id].exp>Date.now())return links[t.id].url;
-  const {data}=await sb.storage.from('canciones').createSignedUrl(t.path,3600);
-  if(!data)throw new Error('No pudimos cargar la canción.');
-  links[t.id]={url:data.signedUrl,exp:Date.now()+50*60e3};return data.signedUrl;
+  if(links[t.id])return links[t.id];
+  let blob=await cachedBlob(t.id);
+  if(!blob){if(!online())throw new Error('Esta canción aún no está guardada en tu teléfono. Escúchala una vez con internet.');blob=await download(t)}
+  return links[t.id]=URL.createObjectURL(blob);
+}
+async function saveOffline(l,btn){
+  if(needNet())return;const pend=l.tracks.filter(t=>!t.hymn&&!smeta[t.id]);
+  if(!pend.length)return toast('Esta lista ya está guardada en tu teléfono.');
+  btn.disabled=true;let n=0;
+  for(const t of pend){btn.textContent=`Guardando ${++n} de ${pend.length}…`;try{await download(t)}catch(e){}}
+  btn.disabled=false;toast('Listo. Puedes escuchar esta lista sin internet.');route();
 }
 async function uploadFiles(files,msg){
   const out=[];let i=0;
@@ -448,9 +503,15 @@ function listById(id){
 let queue=[],qi=-1,curList=null;
 const au=$('#au');
 async function start(){
-  const {data:{user}}=await sb.auth.getUser();
-  if(!user){me=null;$('#app').classList.add('hide');$('#player').classList.add('hide');$('#auth').classList.remove('hide');return view('welcome')}
-  const {data:p}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
+  const {data:{session}}=await sb.auth.getSession();const user=session&&session.user;
+  if(!user){me=null;$('#app').classList.add('hide');$('#player').classList.add('hide');$('#auth').classList.remove('hide');
+    let nx=null;try{nx=JSON.parse(sessionStorage.getItem('reproductor.siguiente'));sessionStorage.removeItem('reproductor.siguiente')}catch(e){}
+    view(nx&&nx.view||'welcome');if(nx&&nx.email){$('#lU').value=nx.email;$('#lP').focus()}return}
+  vaultSession(session);
+  let p=null;
+  if(online()){try{const r=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();if(r.error)throw r.error;p=r.data;if(p){vault[user.id]={...(vault[user.id]||{}),profile:p};saveVault()}}catch(e){p=(vault[user.id]||{}).profile||null}}
+  else p=(vault[user.id]||{}).profile||null;
+  if(!p&&!online()){$('#auth').classList.remove('hide');$('#app').classList.add('hide');view('welcome');return toast('Sin internet. Conéctate para terminar de entrar.')}
   let pend=null;try{pend=JSON.parse(localStorage.getItem('reproductor.pendiente'))}catch(e){}
   if(pend&&pend.data.email!==user.email)pend=null;
   const done=p&&user.user_metadata&&user.user_metadata.pin_listo;
@@ -471,6 +532,7 @@ const plural=n=>n+(n===1?' canción':' canciones');
 const card=l=>`<button class="pl" data-open="${esc(l.id)}"><div class="cov">${art(l)}</div><h3>${esc(l.t)}</h3><span>${esc(l.d)} · ${plural(l.tracks.length)}</span></button>`;
 function route(){
   if(!me)return;
+  saveCache();
   const h=location.hash.slice(1);
   if(h==='crear-lista')return renderCreate();
   const l=listById(h);curList=l;
@@ -486,7 +548,8 @@ function route(){
     return;
   }
   $('#hero').innerHTML=`<div><button class="back" data-open="">← Inicio</button><h1>${esc(l.t)}</h1><p>${esc(l.d)}</p>${l.tracks.length?`<button class="btn" data-play="${esc(l.id)}">Reproducir todo</button>`:''}</div><div class="art">${art(l)}</div>`;
-  $('#main').innerHTML=`<ul class="tracks">${l.tracks.map((t,j)=>`<li><button class="tp ${queue[qi]&&queue[qi].id===t.id?'now':''}" data-track="${j}"><span>${j+1}</span><span>${esc(t.title)}<small>${esc(t.artist)}</small></span></button>${t.owner?(t.owner===me.id?`<button class="ta" data-del="${esc(t.id)}">Borrar</button>`:`<button class="ta" data-rep="${esc(t.id)}">Reportar</button>`):''}</li>`).join('')||'<li class="note" style="padding:12px 0">Todavía no hay canciones aquí.</li>'}</ul>
+  $('#main').innerHTML=`<ul class="tracks">${l.tracks.map((t,j)=>`<li><button class="tp ${queue[qi]&&queue[qi].id===t.id?'now':''}" data-track="${j}"><span>${j+1}</span><span>${esc(t.title)}<small>${esc(t.artist)}${smeta[t.id]?' · Guardada':''}</small></span></button>${t.owner?(t.owner===me.id?`<button class="ta" data-del="${esc(t.id)}">Borrar</button>`:`<button class="ta" data-rep="${esc(t.id)}">Reportar</button>`):''}</li>`).join('')||'<li class="note" style="padding:12px 0">Todavía no hay canciones aquí.</li>'}</ul>
+    ${l.tracks.some(t=>!t.hymn)?`<button class="btn alt" data-savelist="${esc(l.id)}" style="width:auto;padding:0 20px">${l.tracks.every(t=>t.hymn||smeta[t.id])?'Guardada para escuchar sin internet':'Guardar para escuchar sin internet'}</button>`:''}
     ${l.own?uploader('Agregar canciones a esta lista')+'<button class="link" data-dellist="'+esc(l.id)+'" style="color:var(--err)">Borrar esta lista</button>':''}
     ${l.general?'<p class="note">Aquí aparece todo lo que suben los usuarios, con el nombre de quien lo subió. Para subir, crea una lista.</p>':''}
     ${FREES.includes(l)?'<p class="sample">Melodías de dominio público. Arreglo instrumental generado por la app, sin derechos de terceros.</p>':''}`;
@@ -497,7 +560,7 @@ const uploader=lbl=>`<div class="upbox"><label class="upl">${esc(lbl)} (MP3)<inp
 function bindUp(listId,after){
   const up=$('#upIn');if(!up)return;
   up.addEventListener('change',async()=>{
-    const msg=$('#upM');
+    const msg=$('#upM');if(needNet()){up.value='';return}
     if(!$('#upOk').checked){up.value='';return msg.textContent='Primero marca la casilla de permiso.'}
     const files=[...up.files].filter(f=>f.type.startsWith('audio/')||/\.(mp3|m4a|aac|ogg|wav)$/i.test(f.name));up.value='';
     if(!files.length)return msg.textContent='Elige archivos de audio, por ejemplo MP3.';
@@ -514,7 +577,7 @@ function renderCreate(){
   $('#main').innerHTML=`<form id="fList" novalidate style="max-width:560px"><label for="lnName">Nombre de la lista</label><input id="lnName" maxlength="60" placeholder="Por ejemplo: Alabanzas del domingo">
     ${uploader('Subir canciones')}<ul class="tracks" id="draftUl"></ul><button class="btn">Guardar lista</button><div class="msg" id="lnM"></div></form>`;
   bindUp(null,items=>{draft.push(...items);$('#draftUl').innerHTML=draft.map((s,j)=>`<li><span class="tp"><span>${j+1}</span><span>${esc(s.title)}<small>Subida por ti</small></span></span></li>`).join('')});
-  $('#fList').addEventListener('submit',async e=>{e.preventDefault();const n=$('#lnName').value.trim(),m=$('#lnM');
+  $('#fList').addEventListener('submit',async e=>{e.preventDefault();if(needNet())return;const n=$('#lnName').value.trim(),m=$('#lnM');
     if(!n)return m.textContent='Escribe un nombre para la lista.';
     busy(e.submitter,true);
     const {data,error}=await sb.from('playlists').insert({name:n,owner:me.id}).select().single();
@@ -527,13 +590,14 @@ document.addEventListener('click',async e=>{
   const o=e.target.closest('[data-open]');if(o){e.preventDefault();if(location.hash.slice(1)===o.dataset.open)route();else location.hash=o.dataset.open;return}
   const p=e.target.closest('[data-play]');if(p){const l=listById(p.dataset.play);if(l)playList(l.tracks,0);return}
   const t=e.target.closest('[data-track]');if(t&&curList){playList(curList.tracks,+t.dataset.track);return}
-  const d=e.target.closest('[data-del]');if(d){if(!d.dataset.sure){d.dataset.sure=1;d.textContent='¿Seguro?';return}
+  const d=e.target.closest('[data-del]');if(d){if(needNet())return;if(!d.dataset.sure){d.dataset.sure=1;d.textContent='¿Seguro?';return}
     const s=songs.find(x=>x.id===d.dataset.del);await sb.from('songs').delete().eq('id',s.id);await sb.storage.from('canciones').remove([s.path]);
     songs=songs.filter(x=>x!==s);lists.forEach(l=>l.songs=l.songs.filter(x=>x!==s.id));route();return}
-  const r=e.target.closest('[data-rep]');if(r){if(!r.dataset.sure){r.dataset.sure=1;r.textContent='¿Reportar?';return}
+  const r=e.target.closest('[data-rep]');if(r){if(needNet())return;if(!r.dataset.sure){r.dataset.sure=1;r.textContent='¿Reportar?';return}
     const {error}=await sb.from('reports').insert({song_id:r.dataset.rep,reporter:me.id});
     toast(error&&error.code==='23505'?'Ya habías reportado esta canción.':'Gracias. La revisaremos pronto.');r.disabled=true;r.textContent='Reportada';return}
-  const dl=e.target.closest('[data-dellist]');if(dl){if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Toca otra vez para borrar la lista';return}
+  const sv=e.target.closest('[data-savelist]');if(sv){const l=listById(sv.dataset.savelist);if(l)saveOffline(l,sv);return}
+  const dl=e.target.closest('[data-dellist]');if(dl){if(needNet())return;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Toca otra vez para borrar la lista';return}
     await sb.from('playlists').delete().eq('id',dl.dataset.dellist);lists=lists.filter(x=>x.id!==dl.dataset.dellist);location.hash=''}
 });
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hide'),4000)}
@@ -558,25 +622,52 @@ try{navigator.mediaSession.setActionHandler('nexttrack',()=>$('#next').click());
 /* ---------- menú de cuenta ---------- */
 const sheet=$('#sheet');
 function openSheet(){
-  $('#sheetBox').innerHTML=`<h2>${esc(me.nombre+' '+me.apellido)}</h2><p class="note">${esc(me.email)} · +${esc(me.telefono)}</p>
+  $('#sheetBox').innerHTML=`<h2>${esc(me.nombre+' '+me.apellido)}</h2><p class="note">${esc(me.email)} · ${esc(fmtTel(me.telefono))}</p>
   <h3 style="margin-top:16px">Cambiar de cuenta</h3><div class="saved">${saved.map(x=>`<button class="acct ${x.id===me.id?'on':''}" data-sw="${esc(x.id)}"><span class="av">${esc(initials(x))}</span><span>${esc(x.nombre+' '+x.apellido)}<small>${x.id===me.id?'Cuenta actual':'Pide PIN'}</small></span></button>`).join('')}</div>
   ${installed()?'':'<button class="mi" data-install>Instalar app en este teléfono</button>'}<button class="mi" data-m="add">Agregar otra cuenta</button>
   <button class="mi danger" data-m="out">Cerrar sesión</button>
   <button class="mi" data-m="close">Cerrar menú</button>`;
   sheet.classList.remove('hide');
 }
-async function logout(next){au.pause();$('#player').classList.add('hide');await sb.auth.signOut({scope:'local'});me=null;location.hash='';$('#app').classList.add('hide');$('#auth').classList.remove('hide');view(next||'welcome')}
+async function logout(next,email){
+  au.pause();try{const {data:{session}}=await sb.auth.getSession();vaultSession(session)}catch(e){}
+  try{sessionStorage.setItem('reproductor.siguiente',JSON.stringify({view:next||'welcome',email:email||''}));localStorage.removeItem(AUTH_KEY)}catch(e){}
+  me=null;location.hash='';location.reload();
+}
 $('#meBtn').addEventListener('click',openSheet);
 sheet.addEventListener('click',async e=>{
   if(e.target===sheet)return sheet.classList.add('hide');
   const s=e.target.closest('[data-sw]');
-  if(s){sheet.classList.add('hide');if(s.dataset.sw===me.id)return;const x=saved.find(a=>a.id===s.dataset.sw);await logout('login');$('#lU').value=x.email;$('#lP').focus();return}
+  if(s){sheet.classList.add('hide');if(s.dataset.sw===me.id)return;const x=saved.find(a=>a.id===s.dataset.sw);await logout('login',x.email);return}
   const m=e.target.closest('[data-m]');if(!m)return;sheet.classList.add('hide');
   if(m.dataset.m==='add'||m.dataset.m==='out')logout('welcome');
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')sheet.classList.add('hide')});
 
-try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+/* ---------- sin internet ---------- */
+let wasOn=online();
+function netState(){const on=online();$('#net').textContent=on?'En línea':'Sin conexión';$('#net').classList.toggle('off',!on);
+  if(on!==wasOn){toast(on?'Volviste a estar en línea. Actualizando…':'Sin internet. Puedes seguir escuchando lo que ya está guardado.');wasOn=on}
+  if(on&&me){loadAll().then(route)}}
+window.addEventListener('online',netState);window.addEventListener('offline',netState);netState();
+
+/* ---------- aviso de nueva versión ---------- */
+function newVersion(w){
+  const t=$('#toast');t.innerHTML='Hay una nueva versión de Reproductor. <button class="btn" id="upd" style="margin-top:10px">Toca para actualizar</button>';
+  t.classList.remove('hide');clearTimeout(t._h);
+  $('#upd').addEventListener('click',()=>{$('#upd').disabled=true;$('#upd').textContent='Actualizando…';window.__actualizando=true;w.postMessage('actualizar')});
+}
+try{if('serviceWorker' in navigator){
+  let reloading=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(window.__actualizando&&!reloading){reloading=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const watch=w=>w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)newVersion(w)});
+    if(reg.waiting&&navigator.serviceWorker.controller)newVersion(reg.waiting);
+    if(reg.installing)watch(reg.installing);
+    reg.addEventListener('updatefound',()=>watch(reg.installing));
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
+  }).catch(()=>{});
+}}catch(e){}
 
 /* ---------- botón Instalar (Android, computadora e iPhone) ---------- */
 let deferred=null;
