@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -88,6 +89,10 @@ main{max-width:1100px;margin:auto;padding:24px 20px}
 .back{background:none;border:0;color:inherit;font-weight:700;min-height:44px;padding:0}
 .upl{display:inline-flex;align-items:center;gap:8px;border:1.5px dashed var(--line);border-radius:12px;padding:10px 14px;font-weight:700;min-height:44px;margin-top:14px;cursor:pointer}
 .upl input{display:none}
+.inst{display:flex;align-items:center;gap:12px;background:var(--blue2);border-radius:16px;padding:12px 14px;margin:0 0 18px}
+.inst p{margin:0;flex:1;font-weight:700;font-size:15px}
+.inst .btn{width:auto;margin:0;min-height:44px;padding:0 18px}
+.steps{padding-left:22px}.steps li{margin:8px 0}
 .sample{color:var(--mute);font-size:13px;margin-top:22px}
 /* player */
 #player{position:fixed;left:0;right:0;bottom:0;background:var(--blue);color:#fff;padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:20}
@@ -120,6 +125,7 @@ main{max-width:1100px;margin:auto;padding:24px 20px}
 
     <!-- inicio -->
     <div data-v="welcome">
+      <div class="inst hide" data-inst><p>Instala Reproductor en tu teléfono</p><button class="btn" data-install>Instalar</button></div>
       <div id="savedWrap" class="hide">
         <h3>Cuentas en este teléfono</h3>
         <p class="note">Toca tu cuenta y escribe tu PIN.</p>
@@ -201,7 +207,7 @@ main{max-width:1100px;margin:auto;padding:24px 20px}
     </div>
     <div class="hero" id="hero"></div>
   </header>
-  <main id="main"></main>
+  <main><div class="inst hide" data-inst><p>Instala Reproductor en tu teléfono</p><button class="btn" data-install>Instalar</button></div><div id="main"></div></main>
 </section>
 
 <div id="player" class="hide">
@@ -229,7 +235,7 @@ const KEY='cantico.cuentas';
 let saved;try{saved=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){saved=[]}
 const saveList=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}};
 const remember=p=>{saved=saved.filter(x=>x.id!==p.id);saved.unshift({id:p.id,nombre:p.nombre,apellido:p.apellido,email:p.email});saveList()};
-let me=null; // perfil del usuario con sesión
+let me=null,linkUser=null; // perfil del usuario con sesión
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const digits=s=>String(s).replace(/\D/g,'');
@@ -259,9 +265,10 @@ $('#saved').addEventListener('click',e=>{const b=e.target.closest('[data-acct]')
 /* ---------- código por correo ---------- */
 let pending=null; // {mode:'register'|'reset', data}
 async function sendCode(){
-  const {error}=await sb.auth.signInWithOtp({email:pending.data.email,options:{shouldCreateUser:pending.mode==='register'}});
+  const {error}=await sb.auth.signInWithOtp({email:pending.data.email,options:{shouldCreateUser:pending.mode==='register',emailRedirectTo:location.origin+location.pathname}});
+  try{localStorage.setItem('reproductor.pendiente',JSON.stringify(pending))}catch(e){}
   if(error){const m=error.status===429?'Pediste muchos códigos. Espera unos minutos.':'No pudimos enviar el código. Revisa el correo e intenta otra vez.';throw new Error(m)}
-  $('#vInfo').textContent=`Lo enviamos a ${pending.data.email}. Revisa también la carpeta de spam.`;
+  $('#vInfo').textContent=`Lo enviamos a ${pending.data.email}. Escribe el código, o toca el botón del correo desde este mismo teléfono. Revisa también la carpeta de spam.`;
 }
 const cb=$('#codeBox');
 cb.innerHTML=Array.from({length:6},(_,i)=>`<input inputmode="numeric" aria-label="Dígito ${i+1}" autocomplete="one-time-code">`).join('');
@@ -281,7 +288,9 @@ $('#fReg').addEventListener('submit',async e=>{
   if(!d.nombre||!d.apellido)return m.textContent='Escribe tu nombre y tu apellido.';
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))return m.textContent='Revisa tu correo, parece incompleto.';
   if(local.length<7||local.length>12)return m.textContent='Escribe tu número de teléfono sin espacios.';
-  pending={mode:'register',data:d};busy(btn,true);
+  pending={mode:'register',data:d};
+  if(linkUser&&linkUser===d.email){try{localStorage.setItem('reproductor.pendiente',JSON.stringify(pending))}catch(e){}$('#p1').value=$('#p2').value='';$('#pBtn').textContent='Terminar registro';return view('pin')}
+  busy(btn,true);
   try{await sendCode();cIn.forEach(x=>x.value='');view('verify');cIn[0].focus()}catch(err){m.textContent=err.message}
   busy(btn,false);
 });
@@ -317,7 +326,7 @@ $('#fPin').addEventListener('submit',async e=>{
   }
   const {error}=await sb.auth.updateUser({password:a,data:{pin_listo:true}});
   if(error){busy(btn,false);return m.textContent='No pudimos guardar tu PIN. Intenta otra vez.'}
-  busy(btn,false);pending=null;$('#fReg').reset();start();
+  busy(btn,false);pending=null;try{localStorage.removeItem('reproductor.pendiente')}catch(e){}$('#fReg').reset();start();
 });
 
 /* ---------- entrar con correo o teléfono + PIN ---------- */
@@ -442,7 +451,15 @@ async function start(){
   const {data:{user}}=await sb.auth.getUser();
   if(!user){me=null;$('#app').classList.add('hide');$('#player').classList.add('hide');$('#auth').classList.remove('hide');return view('welcome')}
   const {data:p}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
-  if(!p||!(user.user_metadata&&user.user_metadata.pin_listo)){await sb.auth.signOut({scope:'local'});$('#auth').classList.remove('hide');$('#app').classList.add('hide');view('register');return $('#rM').textContent='Tu registro quedó a medias. Termínalo de nuevo, por favor.'}
+  let pend=null;try{pend=JSON.parse(localStorage.getItem('reproductor.pendiente'))}catch(e){}
+  if(pend&&pend.data.email!==user.email)pend=null;
+  const done=p&&user.user_metadata&&user.user_metadata.pin_listo;
+  if(pend&&(pend.mode==='reset'||!done)){ // volvió desde el enlace del correo: falta el PIN
+    pending=pend;$('#auth').classList.remove('hide');$('#app').classList.add('hide');$('#p1').value=$('#p2').value='';
+    $('#pBtn').textContent=pend.mode==='reset'?'Guardar PIN nuevo':'Terminar registro';view('pin');return}
+  if(!done){ // correo verificado en otro navegador: pedir los datos otra vez y seguir al PIN
+    linkUser=user.email;$('#auth').classList.remove('hide');$('#app').classList.add('hide');view('register');
+    $('#rE').value=user.email;return $('#rM').textContent='Tu correo ya está verificado. Completa tus datos para crear tu PIN.'}
   me=p;remember(p);
   $('#auth').classList.add('hide');$('#app').classList.remove('hide');
   $('#meAv').textContent=initials(p);$('#meName').textContent=p.nombre;
@@ -543,7 +560,7 @@ const sheet=$('#sheet');
 function openSheet(){
   $('#sheetBox').innerHTML=`<h2>${esc(me.nombre+' '+me.apellido)}</h2><p class="note">${esc(me.email)} · +${esc(me.telefono)}</p>
   <h3 style="margin-top:16px">Cambiar de cuenta</h3><div class="saved">${saved.map(x=>`<button class="acct ${x.id===me.id?'on':''}" data-sw="${esc(x.id)}"><span class="av">${esc(initials(x))}</span><span>${esc(x.nombre+' '+x.apellido)}<small>${x.id===me.id?'Cuenta actual':'Pide PIN'}</small></span></button>`).join('')}</div>
-  <button class="mi" data-m="add">Agregar otra cuenta</button>
+  ${installed()?'':'<button class="mi" data-install>Instalar app en este teléfono</button>'}<button class="mi" data-m="add">Agregar otra cuenta</button>
   <button class="mi danger" data-m="out">Cerrar sesión</button>
   <button class="mi" data-m="close">Cerrar menú</button>`;
   sheet.classList.remove('hide');
@@ -560,6 +577,29 @@ sheet.addEventListener('click',async e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')sheet.classList.add('hide')});
 
 try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+
+/* ---------- botón Instalar (Android, computadora e iPhone) ---------- */
+let deferred=null;
+const ua=navigator.userAgent,isIOS=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function installed(){try{return matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true}catch(e){return false}}
+function showInstall(){document.querySelectorAll('[data-inst]').forEach(x=>x.classList.toggle('hide',installed()))}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;showInstall()});
+window.addEventListener('appinstalled',()=>{deferred=null;showInstall();toast('¡Listo! Reproductor quedó instalada en tu teléfono.')});
+function howTo(){
+  const steps=isIOS?(/CriOS|FxiOS|EdgiOS/.test(ua)
+    ?['Toca el botón Compartir (el cuadro con la flecha hacia arriba), arriba o abajo de la pantalla.','Elige "Agregar a pantalla de inicio".','Toca "Agregar". El ícono de Reproductor aparecerá en tu teléfono.']
+    :['Toca el botón Compartir de Safari (el cuadro con la flecha hacia arriba), abajo de la pantalla.','Baja y elige "Agregar a pantalla de inicio".','Toca "Agregar". El ícono de Reproductor aparecerá en tu teléfono.'])
+    :['Abre el menú de tu navegador (los tres puntos ⋮ o las tres rayas ☰).','Elige "Instalar app" o "Agregar a pantalla de inicio".','Confirma. El ícono de Reproductor aparecerá en tu teléfono.'];
+  $('#sheetBox').innerHTML=`<h2>Instalar Reproductor</h2><p class="note">Tu navegador no permite instalarla con un solo toque. Hazlo así:</p><ol class="steps">${steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><button class="btn" data-m="close">Entendido</button>`;
+  sheet.classList.remove('hide');
+}
+document.addEventListener('click',async e=>{
+  if(!e.target.closest('[data-install]'))return;
+  sheet.classList.add('hide');
+  if(deferred){deferred.prompt();const r=await deferred.userChoice.catch(()=>null);deferred=null;if(r&&r.outcome==='accepted')showInstall();return}
+  howTo();
+});
+showInstall();
 start().catch(()=>view('welcome'));
 }
 </script>
