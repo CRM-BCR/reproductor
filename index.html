@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reproductor</title>
+<meta name="claude:search" content="Prototipo de app instalable para escuchar listas de reproducción de música cristiana en español, gratis y sin anuncios. Incluye registro con correo, nombre, apellido y teléfono, código de verificación, PIN, sesión persistente y varias cuentas. Diseño azul cobalto con acentos naranja, parecido a un reproductor de música móvil.">
+<meta name="theme-color" content="#1f3b73">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111318);--ink:light-dark(#141a2b,#eef1f8);--mute:light-dark(#5a6378,#a7afc2);
+--blue:#1f3b73;--blue2:light-dark(#e8eefb,#1a2440);--sun:#ff8a3d;--sunInk:#1b1200;--line:light-dark(#dde3ef,#2a3147);
+--card:light-dark(#f4f6fb,#181c26);--err:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:Sora,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,7vw,48px)}h2{font-size:24px}h3{font-size:17px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.hide{display:none!important}
+/* auth */
+#auth{min-height:100vh;display:grid;grid-template-rows:auto 1fr}
+.band{background:var(--blue);color:#fff;padding:28px 20px 34px}
+.band .in{max-width:520px;margin:auto}
+.brand{display:flex;align-items:center;gap:10px;font:800 20px Sora,sans-serif;margin-bottom:18px}
+.band p{color:#d5def3;margin:10px 0 0}
+.panel{max-width:520px;width:100%;margin:0 auto;padding:22px 20px 40px}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
+input,select{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg)}
+input:focus{border-color:var(--blue)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.tel{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px}
+.btn{display:block;width:100%;min-height:50px;border:0;border-radius:14px;background:var(--sun);color:var(--sunInk);font-weight:800;margin-top:20px}
+.btn.alt{background:var(--blue2);color:var(--ink)}
+.link{background:none;border:0;color:var(--blue);font-weight:700;padding:12px 0;min-height:44px;text-decoration:underline}
+:root[data-theme=dark] .link{color:#9fb6ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .link{color:#9fb6ff}}
+.msg{color:var(--err);font-weight:700;min-height:24px;margin-top:10px}
+.note{color:var(--mute);font-size:14px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice label{margin:0;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-weight:500;display:flex;gap:8px;align-items:flex-start;min-height:48px}
+.choice input{width:auto;min-height:0;margin-top:4px}
+.choice label.off{opacity:.55}
+.code{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.code input{text-align:center;font:700 22px Sora,sans-serif;padding:0}
+.pin{letter-spacing:.5em;text-align:center;font:700 24px Sora,sans-serif}
+.saved{display:grid;gap:8px;margin:6px 0 10px}
+.acct{display:flex;gap:12px;align-items:center;width:100%;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px;text-align:start;min-height:56px}
+.acct.on{border-color:var(--sun)}
+.av{flex:none;width:38px;height:38px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font:700 15px Sora,sans-serif}
+.acct small{display:block;color:var(--mute)}
+/* toast */
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);width:min(440px,calc(100% - 24px));background:#141a2b;color:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px #0005;z-index:50}
+#toast b{color:var(--sun);font:800 22px Sora,sans-serif;letter-spacing:.12em}
+/* app */
+#app{padding-bottom:110px}
+header.top{background:var(--blue);color:#fff;padding:16px 20px 0}
+.topbar{max-width:1100px;margin:auto;display:flex;justify-content:space-between;align-items:center}
+.me{display:flex;align-items:center;gap:10px;background:#ffffff1f;border:0;border-radius:30px;padding:5px 14px 5px 5px;color:#fff;min-height:44px}
+.me .av{background:var(--sun);color:var(--sunInk)}
+.hero{max-width:1100px;margin:auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:end;padding:26px 0 30px}
+.hero p{color:#d5def3}
+.hero .btn{width:auto;display:inline-block;padding:0 26px}
+.art{aspect-ratio:1;border-radius:22px;overflow:hidden;max-width:340px;justify-self:end;width:100%;box-shadow:0 20px 40px #0004}
+.art svg,.cov svg{width:100%;height:100%;display:block}
+@media(max-width:640px){.hero{grid-template-columns:1fr}.art{justify-self:start;max-width:none;aspect-ratio:16/9}}
+main{max-width:1100px;margin:auto;padding:24px 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;margin-top:14px}
+.pl{background:none;border:0;padding:0;text-align:start}
+.cov{aspect-ratio:1;border-radius:16px;overflow:hidden}
+.pl h3{margin-top:10px}.pl span{color:var(--mute);font-size:14px}
+.tracks{list-style:none;margin:16px 0 0;padding:0}
+.tracks li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.tp{flex:1;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:center;border:0;background:none;padding:12px 4px;text-align:start;min-height:56px}
+.tp.now{color:var(--sun);font-weight:700}
+.ta{flex:none;border:1.5px solid var(--line);background:none;border-radius:10px;min-height:40px;padding:0 12px;font-size:14px;color:var(--mute)}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.btn.small{width:auto;margin:0;min-height:44px;padding:0 18px}
+.upbox{margin-top:18px}.chk{display:flex;gap:10px;font-weight:500;font-size:14px;color:var(--mute)}.chk input{width:22px;height:22px;min-height:0;flex:none}
+.tracks small{display:block;color:var(--mute);font-weight:400}
+.back{background:none;border:0;color:inherit;font-weight:700;min-height:44px;padding:0}
+.upl{display:inline-flex;align-items:center;gap:8px;border:1.5px dashed var(--line);border-radius:12px;padding:10px 14px;font-weight:700;min-height:44px;margin-top:14px;cursor:pointer}
+.upl input{display:none}
+.sample{color:var(--mute);font-size:13px;margin-top:22px}
+/* player */
+#player{position:fixed;left:0;right:0;bottom:0;background:var(--blue);color:#fff;padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:20}
+#player .in{max-width:1100px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+#pt{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ps{color:#c7d2ee;font-size:13px}
+.ctl{display:flex;gap:6px}
+.ctl button{width:46px;height:46px;border-radius:50%;border:0;background:#ffffff22;color:#fff;display:grid;place-items:center}
+.ctl #play{background:var(--sun);color:var(--sunInk)}
+#bar{grid-column:1/-1;width:100%;min-height:0;height:20px;padding:0;border:0;accent-color:var(--sun);background:none}
+/* sheet */
+#sheet{position:fixed;inset:0;background:#0008;z-index:40;display:grid;align-items:end}
+#sheet .box{background:var(--bg);border-radius:22px 22px 0 0;max-width:520px;width:100%;margin:0 auto;padding:20px 20px calc(24px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.mi{display:block;width:100%;text-align:start;border:0;background:none;padding:14px 4px;border-bottom:1px solid var(--line);font-weight:700;min-height:48px}
+.mi.danger{color:var(--err)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<div id="toast" class="hide" role="status"></div>
+
+<section id="auth">
+  <div class="band"><div class="in">
+    <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#ff8a3d"/><path d="M13 9v11.5a3.5 3.5 0 1 1-2-3.2V9h9v3h-7z" fill="#1b1200"/></svg>Reproductor</div>
+    <h1 id="aT">Música cristiana en español, gratis y sin anuncios</h1>
+    <p id="aS">Listas para orar, alabar y descansar. Crea tu cuenta para empezar.</p>
+  </div></div>
+  <div class="panel">
+
+    <!-- inicio -->
+    <div data-v="welcome">
+      <div id="savedWrap" class="hide">
+        <h3>Cuentas en este teléfono</h3>
+        <p class="note">Toca tu cuenta y escribe tu PIN.</p>
+        <div class="saved" id="saved"></div>
+      </div>
+      <button class="btn" data-go="register">Crear cuenta nueva</button>
+      <button class="btn alt" data-go="login">Ya tengo cuenta</button>
+      <p class="note" style="margin-top:22px">Reproductor es una app independiente. No vende tus datos ni muestra publicidad.</p>
+    </div>
+
+    <!-- registro -->
+    <form data-v="register" class="hide" id="fReg" novalidate>
+      <h2>Tus datos</h2>
+      <div class="row">
+        <div><label for="rN">Nombre</label><input id="rN" autocomplete="given-name" required></div>
+        <div><label for="rA">Apellido</label><input id="rA" autocomplete="family-name" required></div>
+      </div>
+      <label for="rE">Correo electrónico</label>
+      <input id="rE" type="email" autocomplete="email" inputmode="email" required>
+      <label for="rT">Número de teléfono</label>
+      <div class="tel">
+        <select id="rC" aria-label="Código de país"></select>
+        <input id="rT" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="10 dígitos" required>
+      </div>
+      <label>¿Dónde quieres recibir tu código?</label>
+      <div class="choice">
+        <label><input type="radio" name="via" value="email" checked> Correo</label>
+        <label class="off"><input type="radio" name="via" value="sms" disabled> SMS <small class="note">(aún no disponible)</small></label>
+      </div>
+      <p class="note">Por ahora el código llega solo por correo. El SMS cuesta por cada mensaje.</p>
+      <div class="msg" id="rM"></div>
+      <button class="btn">Enviar código</button>
+      <button type="button" class="link" data-go="welcome">Volver</button>
+    </form>
+
+    <!-- verificar -->
+    <form data-v="verify" class="hide" id="fVer" novalidate>
+      <h2>Escribe el código</h2>
+      <p class="note" id="vInfo"></p>
+      <div class="code" id="codeBox"></div>
+      <div class="msg" id="vM"></div>
+      <button class="btn">Verificar</button>
+      <button type="button" class="link" id="resend">Reenviar código</button>
+    </form>
+
+    <!-- crear pin -->
+    <form data-v="pin" class="hide" id="fPin" novalidate>
+      <h2>Crea tu PIN</h2>
+      <p class="note">Con este PIN de 6 números entrarás cada vez que cierres sesión. No lo compartas con nadie.</p>
+      <label for="p1">PIN nuevo</label>
+      <input id="p1" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+      <label for="p2">Repite tu PIN</label>
+      <input id="p2" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+      <div class="msg" id="pM"></div>
+      <button class="btn" id="pBtn">Terminar registro</button>
+    </form>
+
+    <!-- entrar -->
+    <form data-v="login" class="hide" id="fLog" novalidate>
+      <h2>Entrar</h2>
+      <label for="lU">Correo o teléfono con el que te registraste</label>
+      <input id="lU" autocomplete="username" inputmode="email">
+      <label for="lP">PIN</label>
+      <input id="lP" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
+      <div class="msg" id="lM"></div>
+      <button class="btn">Entrar</button>
+      <button type="button" class="link" id="forgot">Olvidé mi PIN</button><br>
+      <button type="button" class="link" data-go="welcome">Volver</button>
+    </form>
+
+  </div>
+</section>
+
+<section id="app" class="hide">
+  <header class="top">
+    <div class="topbar">
+      <div class="brand" style="margin:0"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#ff8a3d"/><path d="M13 9v11.5a3.5 3.5 0 1 1-2-3.2V9h9v3h-7z" fill="#1b1200"/></svg>Reproductor</div>
+      <button class="me" id="meBtn" aria-label="Mi cuenta"><span class="av" id="meAv"></span><span id="meName"></span></button>
+    </div>
+    <div class="hero" id="hero"></div>
+  </header>
+  <main id="main"></main>
+</section>
+
+<div id="player" class="hide">
+  <div class="in">
+    <div><div id="pt">—</div><div id="ps"></div></div>
+    <div class="ctl">
+      <button id="prev" aria-label="Anterior"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button id="play" aria-label="Reproducir"><svg width="22" height="22" viewBox="0 0 24 24"><path id="playIc" fill="currentColor" d="M7 4v16l13-8z"/></svg></button>
+      <button id="next" aria-label="Siguiente"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+    </div>
+    <input id="bar" type="range" min="0" max="1000" value="0" aria-label="Avance">
+  </div>
+</div>
+
+<div id="sheet" class="hide"><div class="box" id="sheetBox"></div></div>
+
+<audio id="au" preload="none"></audio>
+
+<script>
+{
+/* ---------- conexión ---------- */
+const SB_URL='https://ilcayolqpauxddfbpmrd.supabase.co',SB_KEY='sb_publishable_RBxBl1bsQ7fNSjsyzFO3Gg_glBA_0El';
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+const KEY='cantico.cuentas';
+let saved;try{saved=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){saved=[]}
+const saveList=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}};
+const remember=p=>{saved=saved.filter(x=>x.id!==p.id);saved.unshift({id:p.id,nombre:p.nombre,apellido:p.apellido,email:p.email});saveList()};
+let me=null; // perfil del usuario con sesión
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const digits=s=>String(s).replace(/\D/g,'');
+const COUNTRIES=[['52','México'],['1','EE. UU.'],['57','Colombia'],['51','Perú'],['54','Argentina'],['56','Chile'],['58','Venezuela'],['593','Ecuador'],['502','Guatemala'],['503','El Salvador'],['504','Honduras'],['505','Nicaragua'],['506','Costa Rica'],['507','Panamá'],['591','Bolivia'],['595','Paraguay'],['598','Uruguay'],['809','R. Dominicana'],['34','España']];
+$('#rC').innerHTML=COUNTRIES.map(([c,n])=>`<option value="${c}">+${c} ${n}</option>`).join('');
+const initials=a=>(a.nombre[0]+a.apellido[0]).toUpperCase();
+const busy=(btn,on)=>{if(!btn)return;btn.disabled=on;btn.style.opacity=on?.6:1};
+
+/* ---------- vistas de acceso ---------- */
+const TITLES={welcome:['Música cristiana en español, gratis y sin anuncios','Listas para orar, alabar y descansar. Crea tu cuenta para empezar.'],
+register:['Crea tu cuenta','Te pediremos tus datos una sola vez.'],verify:['Revisa tu correo','Te enviamos un código de 6 números.'],
+pin:['Último paso','Tu PIN protege tu cuenta.'],login:['Qué gusto verte','Entra con tu correo o teléfono y tu PIN.']};
+function view(v){
+  document.querySelectorAll('[data-v]').forEach(e=>e.classList.toggle('hide',e.dataset.v!==v));
+  const t=TITLES[v]||TITLES.welcome;$('#aT').textContent=t[0];$('#aS').textContent=t[1];
+  document.querySelectorAll('.msg').forEach(m=>m.textContent='');
+  if(v==='welcome')renderSaved();
+  window.scrollTo(0,0);
+}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();view(g.dataset.go)}});
+function renderSaved(){
+  $('#savedWrap').classList.toggle('hide',!saved.length);
+  $('#saved').innerHTML=saved.map(a=>`<button class="acct" data-acct="${esc(a.id)}"><span class="av">${esc(initials(a))}</span><span>${esc(a.nombre+' '+a.apellido)}<small>${esc(a.email)}</small></span></button>`).join('');
+}
+$('#saved').addEventListener('click',e=>{const b=e.target.closest('[data-acct]');if(!b)return;const a=saved.find(x=>x.id===b.dataset.acct);view('login');$('#lU').value=a.email;$('#lP').focus()});
+
+/* ---------- código por correo ---------- */
+let pending=null; // {mode:'register'|'reset', data}
+async function sendCode(){
+  const {error}=await sb.auth.signInWithOtp({email:pending.data.email,options:{shouldCreateUser:pending.mode==='register'}});
+  if(error){const m=error.status===429?'Pediste muchos códigos. Espera unos minutos.':'No pudimos enviar el código. Revisa el correo e intenta otra vez.';throw new Error(m)}
+  $('#vInfo').textContent=`Lo enviamos a ${pending.data.email}. Revisa también la carpeta de spam.`;
+}
+const cb=$('#codeBox');
+cb.innerHTML=Array.from({length:6},(_,i)=>`<input inputmode="numeric" aria-label="Dígito ${i+1}" autocomplete="one-time-code">`).join('');
+const cIn=[...cb.querySelectorAll('input')];
+cIn.forEach((inp,i)=>{
+  inp.addEventListener('input',()=>{const d=digits(inp.value);
+    if(d.length>1){d.split('').slice(0,6-i).forEach((x,j)=>cIn[i+j].value=x);cIn[Math.min(5,i+d.length-1)].focus();return}
+    inp.value=d.slice(0,1);if(d&&i<5)cIn[i+1].focus()});
+  inp.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!inp.value&&i)cIn[i-1].focus()});
+});
+$('#resend').addEventListener('click',async()=>{if(!pending)return;try{await sendCode();$('#vM').textContent='Te enviamos un código nuevo.'}catch(err){$('#vM').textContent=err.message}});
+
+$('#fReg').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('#rM'),btn=e.submitter;
+  const d={nombre:$('#rN').value.trim(),apellido:$('#rA').value.trim(),email:$('#rE').value.trim().toLowerCase(),telefono:$('#rC').value+digits($('#rT').value)};
+  const local=digits($('#rT').value);
+  if(!d.nombre||!d.apellido)return m.textContent='Escribe tu nombre y tu apellido.';
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))return m.textContent='Revisa tu correo, parece incompleto.';
+  if(local.length<7||local.length>12)return m.textContent='Escribe tu número de teléfono sin espacios.';
+  pending={mode:'register',data:d};busy(btn,true);
+  try{await sendCode();cIn.forEach(x=>x.value='');view('verify');cIn[0].focus()}catch(err){m.textContent=err.message}
+  busy(btn,false);
+});
+$('#fVer').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('#vM'),btn=e.submitter;const c=cIn.map(x=>x.value).join('');
+  if(!pending)return view('welcome');
+  if(c.length!==6)return m.textContent='Escribe los 6 números del código.';
+  busy(btn,true);
+  const {error}=await sb.auth.verifyOtp({email:pending.data.email,token:c,type:'email'});
+  busy(btn,false);
+  if(error)return m.textContent='El código no coincide o ya venció. Puedes pedir otro.';
+  if(pending.mode==='register'){ // ¿ya tenía perfil? entonces solo entra
+    const {data:{user}}=await sb.auth.getUser();
+    const {data:p}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
+    if(p&&user.user_metadata&&user.user_metadata.pin_listo){$('#rM').textContent='';m.textContent='';return start()}
+  }
+  $('#p1').value=$('#p2').value='';
+  $('#pBtn').textContent=pending.mode==='reset'?'Guardar PIN nuevo':'Terminar registro';
+  view('pin');if(pending.mode==='reset'){$('#aT').textContent='Crea un PIN nuevo';$('#aS').textContent='Tu cuenta quedó verificada.'}
+  $('#p1').focus();
+});
+$('#fPin').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('#pM'),btn=e.submitter;const a=$('#p1').value,b=$('#p2').value;
+  if(!/^\d{6}$/.test(a))return m.textContent='El PIN debe tener 6 números.';
+  if(/^(\d)\1{5}$/.test(a)||'0123456789'.includes(a)||'9876543210'.includes(a))return m.textContent='Ese PIN es muy fácil de adivinar. Prueba otro.';
+  if(a!==b)return m.textContent='Los dos PIN no coinciden.';
+  busy(btn,true);
+  const {data:{user:u0}}=await sb.auth.getUser();
+  if(!u0){busy(btn,false);view('welcome');return}
+  if(pending.mode==='register'){ // primero los datos (si el teléfono ya existe, no se crea nada más)
+    const {error:pe}=await sb.from('profiles').upsert({id:u0.id,...pending.data});
+    if(pe){busy(btn,false);return m.textContent=pe.code==='23505'?'Ese teléfono o correo ya está registrado con otra cuenta.':'No pudimos guardar tus datos. Intenta otra vez.'}
+  }
+  const {error}=await sb.auth.updateUser({password:a,data:{pin_listo:true}});
+  if(error){busy(btn,false);return m.textContent='No pudimos guardar tu PIN. Intenta otra vez.'}
+  busy(btn,false);pending=null;$('#fReg').reset();start();
+});
+
+/* ---------- entrar con correo o teléfono + PIN ---------- */
+$('#fLog').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('#lM'),btn=e.submitter;const u=$('#lU').value.trim(),pin=$('#lP').value;
+  if(!u)return m.textContent='Escribe tu correo o teléfono.';
+  if(!/^\d{6}$/.test(pin))return m.textContent='Tu PIN tiene 6 números.';
+  busy(btn,true);
+  try{
+    const r=await fetch(SB_URL+'/functions/v1/entrar',{method:'POST',headers:{'content-type':'application/json',apikey:SB_KEY},body:JSON.stringify({usuario:u,pin})});
+    const j=await r.json();
+    if(!r.ok)throw new Error(r.status===429?'Demasiados intentos. Espera unos minutos.':j.error||'No pudimos entrar.');
+    await sb.auth.setSession({access_token:j.session.access_token,refresh_token:j.session.refresh_token});
+    $('#lP').value='';await start();
+  }catch(err){m.textContent=err.message==='Failed to fetch'?'Sin conexión. Revisa tu internet.':err.message;$('#lP').value=''}
+  busy(btn,false);
+});
+$('#forgot').addEventListener('click',async()=>{
+  const u=$('#lU').value.trim().toLowerCase();
+  if(!u.includes('@'))return $('#lM').textContent='Para recuperar tu PIN escribe tu correo.';
+  pending={mode:'reset',data:{email:u}};
+  try{await sendCode();cIn.forEach(x=>x.value='');view('verify');cIn[0].focus()}catch(err){$('#lM').textContent=err.message}
+});
+/* ---------- himnos de dominio público (arreglo instrumental propio) ---------- */
+const NT={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const pn=s=>{const m=s.match(/^([A-G])(#?)(\d)$/);return 12*(+m[3]+1)+NT[m[1]]+(m[2]?1:0)};
+const mel=s=>s.trim().split(/\s+/).map(t=>{const[n,d]=t.split(':');return[pn(n),+d]});
+const HYMNS=[
+ {id:'h0',title:'Noche de paz',by:'Melodía de Franz X. Gruber, 1818',key:60,beat:.29,
+  m:mel('G4:3 A4:1 G4:2 E4:6 G4:3 A4:1 G4:2 E4:6 D5:4 D5:2 B4:6 C5:4 C5:2 G4:6 A4:4 A4:2 C5:3 B4:1 A4:2 G4:3 A4:1 G4:2 E4:6 A4:4 A4:2 C5:3 B4:1 A4:2 G4:3 A4:1 G4:2 E4:6 D5:4 D5:2 F5:3 D5:1 B4:2 C5:6 E5:6 C5:3 G4:1 E4:2 G4:3 F4:1 D4:2 C4:12')},
+ {id:'h1',title:'Jubilosos te adoramos',by:'Melodía "Himno a la alegría", L. van Beethoven, 1824',key:60,beat:.52,
+  m:mel('E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 E4:1.5 D4:.5 D4:2 E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 D4:1.5 C4:.5 C4:2 D4:1 D4:1 E4:1 C4:1 D4:1 E4:.5 F4:.5 E4:1 C4:1 D4:1 E4:.5 F4:.5 E4:1 D4:1 C4:1 D4:1 G3:2 E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 D4:1.5 C4:.5 C4:2')},
+ {id:'h2',title:'A Dios el Padre celestial',by:'Doxología, melodía de Louis Bourgeois, 1551',key:55,beat:.5,
+  m:mel('G4:2 G4:2 F#4:2 E4:2 D4:2 G4:2 A4:2 B4:4 B4:2 B4:2 B4:2 A4:2 G4:2 C5:2 B4:2 A4:4 G4:2 A4:2 B4:2 A4:2 G4:2 E4:2 F#4:2 G4:4 D5:2 B4:2 G4:2 A4:2 C5:2 B4:2 A4:2 G4:6')},
+ {id:'h3',title:'Sublime gracia',by:'Melodía tradicional "New Britain", 1829',key:55,beat:.5,
+  m:mel('D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 G4:2 E4:1 D4:2 D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 D5:5 B4:1 D5:2 B4:.5 D5:.5 B4:2 G4:1 D4:2 E4:1 G4:1.5 E4:.5 D4:1 D4:2 D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 G4:6')},
+ {id:'h4',title:'Cristo me ama',by:'Melodía de William B. Bradbury, 1862',key:60,beat:.45,
+  m:mel('G4:1 E4:1 E4:1 D4:1 E4:1 G4:1 G4:2 A4:1 A4:1 C5:1 A4:1 A4:1 G4:1 G4:2 G4:1 E4:1 E4:1 D4:1 E4:1 G4:1 G4:2 A4:1 A4:1 G4:1 C4:1 E4:1 D4:1 C4:2 G4:2 E4:1 G4:1 A4:1 C5:3 G4:2 E4:1 C4:1 E4:1 D4:3 G4:2 E4:1 G4:1 A4:1 C5:2 A4:1 G4:1 C4:1 E4:1 D4:1 C4:4')},
+ {id:'h5',title:'Al mundo paz',by:'Melodía "Antioch", atribuida a G. F. Händel, arreglo de L. Mason, 1839',key:62,beat:.62,
+  m:mel('D5:1 C#5:.75 B4:.25 A4:1.5 G4:.5 F#4:1 E4:1 D4:1.5 A4:.5 B4:1.5 B4:.5 C#5:1.5 C#5:.5 D5:3 D5:.5 D5:.5 C#5:.5 B4:.5 A4:.5 A4:.75 G4:.25 F#4:.5 D5:.5 D5:.5 C#5:.5 B4:.5 A4:.5 A4:.75 G4:.25 F#4:.5 F#4:.5 F#4:.5 F#4:.5 F#4:.5 F#4:.25 G4:.25 A4:1.5 G4:.25 F#4:.25 E4:.5 E4:.5 E4:.5 E4:.25 F#4:.25 G4:1.5 F#4:.25 E4:.25 D4:.5 D5:1 B4:.5 A4:.75 G4:.25 F#4:.5 G4:.5 F#4:1 E4:1 D4:3')},
+ {id:'h6',title:'Oh ven, oh ven, Emanuel',by:'Melodía "Veni Emmanuel", canto antiguo',key:55,beat:.55,
+  m:mel('E4:1 G4:1 B4:1 B4:1 B4:1 A4:1 C5:1 B4:1 A4:1 G4:2 A4:1 B4:1 G4:1 E4:1 G4:1 A4:1 F#4:1 E4:1 D4:1 E4:3 A4:1 A4:1 E4:1 E4:1 F#4:1 G4:1 F#4:1 E4:1 D4:2 G4:1 A4:1 B4:1 B4:1 B4:1 A4:1 C5:1 B4:1 A4:1 G4:2 D5:3 D5:1 B4:2 B4:1 B4:1 A4:1 C5:1 B4:1 A4:1 G4:2 A4:1 B4:1 G4:1 E4:1 G4:1 A4:1 F#4:1 E4:1 D4:1 E4:3')}
+];
+const FREES=[
+ {id:'himnos',t:'Himnos clásicos',d:'Melodías de dominio público en versión instrumental propia',pal:0,ids:['h1','h2','h3','h4']},
+ {id:'navidad',t:'Navidad',d:'Villancicos y cantos de adviento de dominio público',pal:2,ids:['h0','h5','h6']}
+].map(l=>({...l,tracks:l.ids.map(i=>HYMNS.find(h=>h.id===i)).map(h=>({id:h.id,title:h.title,artist:h.by,hymn:h}))}));
+const FREE=FREES[0];
+const PAL=[['#1f3b73','#ff8a3d','#ffd8b8'],['#0f6c8a','#ffd166','#e8f6fb'],['#6a2c4a','#ff8a3d','#ffe1cc'],['#24456b','#9fd3ff','#ffffff'],['#3b2a62','#ffb26b','#f3ecff']];
+function cover(p,seed){const [a,b,c]=PAL[p%PAL.length];seed%=6;return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="100" fill="${a}"/>${[0,1,2,3,4,5,6].map(i=>`<path d="M50 105 L${-20+i*24+seed*3} -5 L${-8+i*24+seed*3} -5 Z" fill="${c}" opacity=".${1+(i+seed)%3}"/>`).join('')}<circle cx="${30+seed*9}" cy="${68-seed*5}" r="18" fill="${b}"/><path d="M0 82 Q50 ${70+seed*3} 100 80 V100 H0Z" fill="${a}" opacity=".85"/></svg>`}
+const hnum=s=>[...s].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
+
+/* sintetiza el himno: melodía tipo piano + bajo + acordes armonizados (I, V, IV, vi, ii) */
+function render(h){
+  const sr=22050,f=n=>440*2**((n-69)/12),K=h.key%12;
+  const CH=[[0,4,7],[7,11,2],[5,9,0],[9,0,4],[2,5,9]];
+  let ev=[],t=0,prev=null;
+  for(let rep=0;rep<2;rep++)h.m.forEach(([n,d],i)=>{
+    const pc=((n-K)%12+12)%12,last=i===h.m.length-1;
+    let ch=last?(CH[0].includes(pc)?CH[0]:CH.find(c=>c.includes(pc))):(prev&&prev.includes(pc)&&d<2?prev:CH.find(c=>c.includes(pc))||CH[0]);
+    ev.push({n,t,d:d*h.beat,ch,newCh:ch!==prev});prev=ch;t+=d*h.beat});
+  const len=Math.ceil((t+2.5)*sr),out=new Float32Array(len);
+  const tone=(fr,st,du,amp,dec,harm)=>{const s0=Math.floor(st*sr),n=Math.min(len-s0,Math.floor((du+1.2)*sr));
+    for(let i=0;i<n;i++){const tt=i/sr;let env=Math.min(1,tt/.008)*Math.exp(-tt*dec);if(tt>du)env*=Math.exp(-(tt-du)*8);
+      let v=0;for(let k=0;k<harm.length;k++)v+=harm[k]*Math.sin(2*Math.PI*fr*(k+1)*tt);out[s0+i]+=v*env*amp}};
+  ev.forEach(e=>{tone(f(e.n),e.t,e.d,.32,1.6,[1,.4,.15,.06]);
+    if(e.newCh||e.d>=2){const root=K+48+e.ch[0];tone(f(root-12),e.t,Math.max(e.d,1),.22,1.1,[1,.3]);
+      e.ch.forEach(pc=>tone(f(K+60+((pc-0)%12)-12+(pc<5?12:0)),e.t,Math.max(e.d,1),.07,.7,[1,.2]))}});
+  const buf=new DataView(new ArrayBuffer(44+len*2)),w=(o,s)=>[...s].forEach((c,i)=>buf.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');buf.setUint32(4,36+len*2,true);w(8,'WAVEfmt ');buf.setUint32(16,16,true);buf.setUint16(20,1,true);buf.setUint16(22,1,true);
+  buf.setUint32(24,sr,true);buf.setUint32(28,sr*2,true);buf.setUint16(32,2,true);buf.setUint16(34,16,true);w(36,'data');buf.setUint32(40,len*2,true);
+  let pk=0;for(const v of out)pk=Math.max(pk,Math.abs(v));pk=pk||1;
+  for(let i=0;i<len;i++)buf.setInt16(44+i*2,out[i]/pk*26000,true);
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+}
+
+/* ---------- canciones y listas en la nube ---------- */
+let songs=[],lists=[],authors={},links={};
+const who=id=>id===(me&&me.id)?'ti':(authors[id]||'Usuario');
+const toTrack=s=>({id:s.id,title:s.title,artist:(s.artist?s.artist+' · ':'')+'Subida por '+who(s.owner),path:s.path,owner:s.owner});
+async function loadAll(){
+  const [a,b,c]=await Promise.all([
+    sb.from('songs').select('id,owner,title,artist,path,created_at').order('created_at',{ascending:false}).limit(500),
+    sb.from('playlists').select('id,owner,name,created_at,playlist_songs(song_id,position)').order('created_at',{ascending:false}),
+    sb.from('autores').select('id,nombre_publico')]);
+  songs=a.data||[];lists=(b.data||[]).map(l=>({...l,songs:(l.playlist_songs||[]).sort((x,y)=>x.position-y.position).map(x=>x.song_id)}));
+  authors=Object.fromEntries((c.data||[]).map(x=>[x.id,x.nombre_publico]));
+}
+async function srcFor(t){
+  if(t.hymn)return links[t.id]||(links[t.id]=render(t.hymn));
+  if(links[t.id]&&links[t.id].exp>Date.now())return links[t.id].url;
+  const {data}=await sb.storage.from('canciones').createSignedUrl(t.path,3600);
+  if(!data)throw new Error('No pudimos cargar la canción.');
+  links[t.id]={url:data.signedUrl,exp:Date.now()+50*60e3};return data.signedUrl;
+}
+async function uploadFiles(files,msg){
+  const out=[];let i=0;
+  for(const f of files){
+    i++;msg.textContent=`Subiendo ${i} de ${files.length}…`;
+    if(f.size>20*1024*1024){msg.textContent=`"${f.name}" pesa más de 20 MB y no se subió.`;continue}
+    const ext=(f.name.match(/\.([a-z0-9]{2,4})$/i)||[,'mp3'])[1].toLowerCase(),id=crypto.randomUUID(),path=`${me.id}/${id}.${ext}`;
+    const up=await sb.storage.from('canciones').upload(path,f,{contentType:f.type||'audio/mpeg'});
+    if(up.error){msg.textContent='No se pudo subir "'+f.name+'".';continue}
+    const row={id,owner:me.id,title:f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').slice(0,120),path,permiso_confirmado:true};
+    const ins=await sb.from('songs').insert(row);
+    if(ins.error){await sb.storage.from('canciones').remove([path]);msg.textContent='No se pudo guardar "'+f.name+'".';continue}
+    out.push({...row,created_at:new Date().toISOString()});
+  }
+  songs.unshift(...out);if(out.length)msg.textContent='';return out;
+}
+function listById(id){
+  {const fr=FREES.find(x=>x.id===id);if(fr)return fr}
+  if(id==='comunidad')return{id,t:'Lo nuevo de la comunidad',d:'Todas las canciones que suben los usuarios de la app',pal:3,tracks:songs.map(toTrack),general:true};
+  const l=lists.find(x=>x.id===id);if(!l)return null;
+  return{id,t:l.name,d:'Lista creada por '+who(l.owner),pal:hnum(l.id),tracks:l.songs.map(i=>songs.find(s=>s.id===i)).filter(Boolean).map(toTrack),own:l.owner===me.id,user:true};
+}
+
+/* ---------- app ---------- */
+let queue=[],qi=-1,curList=null;
+const au=$('#au');
+async function start(){
+  const {data:{user}}=await sb.auth.getUser();
+  if(!user){me=null;$('#app').classList.add('hide');$('#player').classList.add('hide');$('#auth').classList.remove('hide');return view('welcome')}
+  const {data:p}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
+  if(!p||!(user.user_metadata&&user.user_metadata.pin_listo)){await sb.auth.signOut({scope:'local'});$('#auth').classList.remove('hide');$('#app').classList.add('hide');view('register');return $('#rM').textContent='Tu registro quedó a medias. Termínalo de nuevo, por favor.'}
+  me=p;remember(p);
+  $('#auth').classList.add('hide');$('#app').classList.remove('hide');
+  $('#meAv').textContent=initials(p);$('#meName').textContent=p.nombre;
+  $('#main').innerHTML='<p class="note">Cargando…</p>';
+  await loadAll();route();
+}
+const art=(l)=>l.id==='comunidad'?`<div style="width:100%;height:100%;background:#9fd3ff;display:grid;place-items:center"><svg viewBox="0 0 100 60" width="70%"><g fill="#1f3b73"><circle cx="30" cy="18" r="10"/><circle cx="70" cy="18" r="10"/><circle cx="50" cy="14" r="12"/><path d="M14 58c0-14 7-24 16-24s16 10 16 24zM54 58c0-14 7-24 16-24s16 10 16 24z"/><path d="M30 60c0-18 9-30 20-30s20 12 20 30z" fill="#ff8a3d"/></g></svg></div>`:cover(l.pal,hnum(l.id));
+const plural=n=>n+(n===1?' canción':' canciones');
+const card=l=>`<button class="pl" data-open="${esc(l.id)}"><div class="cov">${art(l)}</div><h3>${esc(l.t)}</h3><span>${esc(l.d)} · ${plural(l.tracks.length)}</span></button>`;
+function route(){
+  if(!me)return;
+  const h=location.hash.slice(1);
+  if(h==='crear-lista')return renderCreate();
+  const l=listById(h);curList=l;
+  if(!l){
+    const mine=lists.filter(x=>x.owner===me.id).map(x=>listById(x.id)),others=lists.filter(x=>x.owner!==me.id).map(x=>listById(x.id));
+    $('#hero').innerHTML=`<div><p style="margin:0 0 8px">Hola, ${esc(me.nombre)}</p><h1>${esc(FREE.t)}</h1><p>${esc(FREE.d)}. ${plural(FREE.tracks.length)}.</p><button class="btn" data-play="himnos">Escuchar ahora</button></div><div class="art">${cover(0,1)}</div>`;
+    $('#main').innerHTML=`<div class="hd"><h2>Para escuchar</h2><button class="btn small" data-open="crear-lista">+ Crear lista</button></div>
+      <div class="grid">${FREES.map(card).join('')}${card(listById('comunidad'))}</div>
+      <h2 style="margin-top:34px">Mis listas</h2>
+      <div class="grid">${mine.map(card).join('')}<button class="pl" data-open="crear-lista"><div class="cov" style="background:var(--blue2);display:grid;place-items:center;font:800 44px Sora">+</div><h3>Crear lista</h3><span>Sube tus canciones y compártelas</span></button></div>
+      ${others.length?`<h2 style="margin-top:34px">Listas de la comunidad</h2><div class="grid">${others.map(card).join('')}</div>`:''}
+      <p class="sample">Los himnos y villancicos son melodías de dominio público en versión instrumental propia. Las demás canciones las suben los usuarios.</p>`;
+    return;
+  }
+  $('#hero').innerHTML=`<div><button class="back" data-open="">← Inicio</button><h1>${esc(l.t)}</h1><p>${esc(l.d)}</p>${l.tracks.length?`<button class="btn" data-play="${esc(l.id)}">Reproducir todo</button>`:''}</div><div class="art">${art(l)}</div>`;
+  $('#main').innerHTML=`<ul class="tracks">${l.tracks.map((t,j)=>`<li><button class="tp ${queue[qi]&&queue[qi].id===t.id?'now':''}" data-track="${j}"><span>${j+1}</span><span>${esc(t.title)}<small>${esc(t.artist)}</small></span></button>${t.owner?(t.owner===me.id?`<button class="ta" data-del="${esc(t.id)}">Borrar</button>`:`<button class="ta" data-rep="${esc(t.id)}">Reportar</button>`):''}</li>`).join('')||'<li class="note" style="padding:12px 0">Todavía no hay canciones aquí.</li>'}</ul>
+    ${l.own?uploader('Agregar canciones a esta lista')+'<button class="link" data-dellist="'+esc(l.id)+'" style="color:var(--err)">Borrar esta lista</button>':''}
+    ${l.general?'<p class="note">Aquí aparece todo lo que suben los usuarios, con el nombre de quien lo subió. Para subir, crea una lista.</p>':''}
+    ${FREES.includes(l)?'<p class="sample">Melodías de dominio público. Arreglo instrumental generado por la app, sin derechos de terceros.</p>':''}`;
+  bindUp(l.own?l.id:null);
+}
+const uploader=lbl=>`<div class="upbox"><label class="upl">${esc(lbl)} (MP3)<input type="file" id="upIn" accept="audio/*" multiple></label>
+  <label class="chk"><input type="checkbox" id="upOk"> Confirmo que estas canciones son mías o tengo permiso para compartirlas. Todos los usuarios podrán escucharlas.</label><div class="msg" id="upM"></div></div>`;
+function bindUp(listId,after){
+  const up=$('#upIn');if(!up)return;
+  up.addEventListener('change',async()=>{
+    const msg=$('#upM');
+    if(!$('#upOk').checked){up.value='';return msg.textContent='Primero marca la casilla de permiso.'}
+    const files=[...up.files].filter(f=>f.type.startsWith('audio/')||/\.(mp3|m4a|aac|ogg|wav)$/i.test(f.name));up.value='';
+    if(!files.length)return msg.textContent='Elige archivos de audio, por ejemplo MP3.';
+    up.disabled=true;const items=await uploadFiles(files,msg);up.disabled=false;
+    if(listId&&items.length){const l=lists.find(x=>x.id===listId);const base=l.songs.length;
+      await sb.from('playlist_songs').insert(items.map((s,k)=>({playlist_id:listId,song_id:s.id,position:base+k})));l.songs.push(...items.map(s=>s.id));route()}
+    if(after)after(items);
+  });
+}
+let draft=[];
+function renderCreate(){
+  curList=null;draft=[];
+  $('#hero').innerHTML=`<div><button class="back" data-open="">← Inicio</button><h1>Crear lista</h1><p>Ponle nombre y sube tus canciones. Aparecerán con tu nombre para toda la comunidad.</p></div><div class="art">${cover(2,3)}</div>`;
+  $('#main').innerHTML=`<form id="fList" novalidate style="max-width:560px"><label for="lnName">Nombre de la lista</label><input id="lnName" maxlength="60" placeholder="Por ejemplo: Alabanzas del domingo">
+    ${uploader('Subir canciones')}<ul class="tracks" id="draftUl"></ul><button class="btn">Guardar lista</button><div class="msg" id="lnM"></div></form>`;
+  bindUp(null,items=>{draft.push(...items);$('#draftUl').innerHTML=draft.map((s,j)=>`<li><span class="tp"><span>${j+1}</span><span>${esc(s.title)}<small>Subida por ti</small></span></span></li>`).join('')});
+  $('#fList').addEventListener('submit',async e=>{e.preventDefault();const n=$('#lnName').value.trim(),m=$('#lnM');
+    if(!n)return m.textContent='Escribe un nombre para la lista.';
+    busy(e.submitter,true);
+    const {data,error}=await sb.from('playlists').insert({name:n,owner:me.id}).select().single();
+    if(error){busy(e.submitter,false);return m.textContent='No pudimos guardar la lista.'}
+    if(draft.length)await sb.from('playlist_songs').insert(draft.map((s,k)=>({playlist_id:data.id,song_id:s.id,position:k})));
+    lists.unshift({...data,songs:draft.map(s=>s.id)});location.hash=data.id});
+}
+window.addEventListener('hashchange',()=>{route();window.scrollTo(0,0)});
+document.addEventListener('click',async e=>{
+  const o=e.target.closest('[data-open]');if(o){e.preventDefault();if(location.hash.slice(1)===o.dataset.open)route();else location.hash=o.dataset.open;return}
+  const p=e.target.closest('[data-play]');if(p){const l=listById(p.dataset.play);if(l)playList(l.tracks,0);return}
+  const t=e.target.closest('[data-track]');if(t&&curList){playList(curList.tracks,+t.dataset.track);return}
+  const d=e.target.closest('[data-del]');if(d){if(!d.dataset.sure){d.dataset.sure=1;d.textContent='¿Seguro?';return}
+    const s=songs.find(x=>x.id===d.dataset.del);await sb.from('songs').delete().eq('id',s.id);await sb.storage.from('canciones').remove([s.path]);
+    songs=songs.filter(x=>x!==s);lists.forEach(l=>l.songs=l.songs.filter(x=>x!==s.id));route();return}
+  const r=e.target.closest('[data-rep]');if(r){if(!r.dataset.sure){r.dataset.sure=1;r.textContent='¿Reportar?';return}
+    const {error}=await sb.from('reports').insert({song_id:r.dataset.rep,reporter:me.id});
+    toast(error&&error.code==='23505'?'Ya habías reportado esta canción.':'Gracias. La revisaremos pronto.');r.disabled=true;r.textContent='Reportada';return}
+  const dl=e.target.closest('[data-dellist]');if(dl){if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Toca otra vez para borrar la lista';return}
+    await sb.from('playlists').delete().eq('id',dl.dataset.dellist);lists=lists.filter(x=>x.id!==dl.dataset.dellist);location.hash=''}
+});
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hide'),4000)}
+function playList(tr,i){queue=tr;qi=i;playCur()}
+async function playCur(){
+  const t=queue[qi];if(!t)return;
+  $('#player').classList.remove('hide');$('#pt').textContent=t.title;$('#ps').textContent=t.artist;
+  document.querySelectorAll('[data-track]').forEach(b=>b.classList.toggle('now',!!curList&&curList.tracks[b.dataset.track]&&curList.tracks[b.dataset.track].id===t.id));
+  try{au.src=await srcFor(t);au.play().catch(()=>{})}catch(err){toast(err.message)}
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:'Reproductor'});
+}
+$('#play').addEventListener('click',()=>{if(au.paused)au.play().catch(()=>{});else au.pause()});
+$('#next').addEventListener('click',()=>{if(qi<queue.length-1){qi++;playCur()}});
+$('#prev').addEventListener('click',()=>{if(au.currentTime>3)au.currentTime=0;else if(qi>0){qi--;playCur()}});
+au.addEventListener('ended',()=>{if(qi<queue.length-1){qi++;playCur()}});
+au.addEventListener('play',()=>$('#playIc').setAttribute('d','M6 4h4v16H6zM14 4h4v16h-4z'));
+au.addEventListener('pause',()=>$('#playIc').setAttribute('d','M7 4v16l13-8z'));
+au.addEventListener('timeupdate',()=>{if(au.duration)$('#bar').value=au.currentTime/au.duration*1000});
+$('#bar').addEventListener('input',()=>{if(au.duration)au.currentTime=$('#bar').value/1000*au.duration});
+try{navigator.mediaSession.setActionHandler('nexttrack',()=>$('#next').click());navigator.mediaSession.setActionHandler('previoustrack',()=>$('#prev').click())}catch(e){}
+
+/* ---------- menú de cuenta ---------- */
+const sheet=$('#sheet');
+function openSheet(){
+  $('#sheetBox').innerHTML=`<h2>${esc(me.nombre+' '+me.apellido)}</h2><p class="note">${esc(me.email)} · +${esc(me.telefono)}</p>
+  <h3 style="margin-top:16px">Cambiar de cuenta</h3><div class="saved">${saved.map(x=>`<button class="acct ${x.id===me.id?'on':''}" data-sw="${esc(x.id)}"><span class="av">${esc(initials(x))}</span><span>${esc(x.nombre+' '+x.apellido)}<small>${x.id===me.id?'Cuenta actual':'Pide PIN'}</small></span></button>`).join('')}</div>
+  <button class="mi" data-m="add">Agregar otra cuenta</button>
+  <button class="mi danger" data-m="out">Cerrar sesión</button>
+  <button class="mi" data-m="close">Cerrar menú</button>`;
+  sheet.classList.remove('hide');
+}
+async function logout(next){au.pause();$('#player').classList.add('hide');await sb.auth.signOut({scope:'local'});me=null;location.hash='';$('#app').classList.add('hide');$('#auth').classList.remove('hide');view(next||'welcome')}
+$('#meBtn').addEventListener('click',openSheet);
+sheet.addEventListener('click',async e=>{
+  if(e.target===sheet)return sheet.classList.add('hide');
+  const s=e.target.closest('[data-sw]');
+  if(s){sheet.classList.add('hide');if(s.dataset.sw===me.id)return;const x=saved.find(a=>a.id===s.dataset.sw);await logout('login');$('#lU').value=x.email;$('#lP').focus();return}
+  const m=e.target.closest('[data-m]');if(!m)return;sheet.classList.add('hide');
+  if(m.dataset.m==='add'||m.dataset.m==='out')logout('welcome');
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')sheet.classList.add('hide')});
+
+try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+start().catch(()=>view('welcome'));
+}
+</script>
+</body>
+</html>
