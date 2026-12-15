@@ -165,6 +165,7 @@ h2{font-size:22px}.sec{margin-top:30px}
 .drop.busy{opacity:.6;pointer-events:none}
 .msg.ok{color:var(--ink);font-weight:600}
 #sheet .box{border-radius:28px 28px 0 0}
+.pbar{display:block;height:8px;border-radius:8px;background:var(--blue2);margin-top:8px;overflow:hidden}.pbar span{display:block;height:100%;background:var(--sun);transition:width .2s}
 /* reproductor flotante */
 #player{left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));border-radius:22px;padding:10px 12px 6px;background:#141c33f2;box-shadow:0 12px 30px #0006;backdrop-filter:blur(10px)}
 #player .in{grid-template-columns:48px minmax(0,1fr) auto;gap:10px}
@@ -301,7 +302,10 @@ h2{font-size:22px}.sec{margin-top:30px}
 {
 /* ---------- conexión ---------- */
 const SB_URL='https://ilcayolqpauxddfbpmrd.supabase.co',SB_KEY='sb_publishable_RBxBl1bsQ7fNSjsyzFO3Gg_glBA_0El';
-const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+// iPhones con iOS viejo no tienen crypto.randomUUID: usamos uno propio
+const uuid=()=>{try{if(crypto.randomUUID)return crypto.randomUUID()}catch(e){}const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)};
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,lock:async(n,t,fn)=>await fn()}});
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);
 const KEY='cantico.cuentas';
 let saved;try{saved=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){saved=[]}
 const saveList=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}};
@@ -315,7 +319,7 @@ async function pinHash(pin,salt){
   const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:150000,hash:'SHA-256'},k,256);
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
-async function vaultPin(id,pin){try{const salt=crypto.randomUUID();vault[id]={...(vault[id]||{}),salt,pin:await pinHash(pin,salt)};saveVault()}catch(e){}}
+async function vaultPin(id,pin){try{const salt=uuid();vault[id]={...(vault[id]||{}),salt,pin:await pinHash(pin,salt)};saveVault()}catch(e){}}
 function vaultSession(s){if(s&&s.user){vault[s.user.id]={...(vault[s.user.id]||{}),session:s};saveVault()}}
 sb.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='TOKEN_REFRESHED'||ev==='SIGNED_IN'))setTimeout(()=>vaultSession(s),0)});
 const online=()=>navigator.onLine!==false;
@@ -511,6 +515,26 @@ const EXT={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',ogg:
 const extOf=n=>(String(n).match(/\.([a-z0-9]{2,5})$/i)||[,''])[1].toLowerCase();
 const isMedia=f=>/^(audio|video)\//.test(f.type||'')||!!EXT[extOf(f.name)]||(!f.type&&!/^(txt|pdf|doc|docx|xls|xlsx|ppt|pptx|zip|rar|apk|jpg|jpeg|png|gif|webp|heic|html|json)$/.test(extOf(f.name)));
 const ACCEPT='audio/*,video/*,'+Object.keys(EXT).map(x=>'.'+x).join(',');
+// subida con avance visible (XHR muestra el porcentaje; supabase-js no)
+async function putFile(path,f,ct,onp,retry){
+  let session=null;
+  try{session=(await withTimeout(sb.auth.getSession(),8000)).data.session}catch(e){try{session=JSON.parse(localStorage.getItem(AUTH_KEY))}catch(e2){}}
+  if(session&&(!session.expires_at||session.expires_at*1000<Date.now()+120e3)){try{const r=await withTimeout(sb.auth.refreshSession(),15000);if(r.data&&r.data.session)session=r.data.session}catch(e){}} // en iPhone la sesión vence si la app estuvo en segundo plano
+  if(!session)return{error:'Tu sesión venció. Cierra sesión y vuelve a entrar.'};
+  return new Promise(res=>{
+    const x=new XMLHttpRequest();
+    x.open('POST',SB_URL+'/storage/v1/object/canciones/'+path.split('/').map(encodeURIComponent).join('/'));
+    x.setRequestHeader('Authorization','Bearer '+session.access_token);x.setRequestHeader('apikey',SB_KEY);
+    x.setRequestHeader('Content-Type',ct);x.setRequestHeader('x-upsert','false');x.setRequestHeader('cache-control','3600');
+    x.timeout=15*60e3;
+    x.upload.onprogress=e=>{if(e.lengthComputable)onp(e.loaded/e.total)};
+    x.onload=async()=>{if(x.status>=200&&x.status<300)return res({});let m='';try{m=JSON.parse(x.responseText).message||''}catch(e){}
+      if(!retry&&/jwt|exp|token|unauthor/i.test(m+' '+x.status)){try{await withTimeout(sb.auth.refreshSession(),15000)}catch(e){}return res(await putFile(path,f,ct,onp,true))}
+      res({error:x.status===413||/size/i.test(m)?'pesa más de lo permitido por el servidor':/mime|type/i.test(m)?'el servidor no acepta ese tipo de archivo':'error del servidor ('+x.status+(m?': '+m:'')+')'})};
+    x.onerror=()=>res({error:'se cortó la conexión'});x.ontimeout=()=>res({error:'tardó demasiado'});
+    x.send(f);
+  });
+}
 async function uploadFiles(files,msg){
   let list=[...files].filter(isMedia);const skipped=files.length-list.length,notes=[];
   if(skipped)notes.push(skipped===1?'1 archivo no era audio ni video.':skipped+' archivos no eran audio ni video.');
@@ -519,12 +543,13 @@ async function uploadFiles(files,msg){
   if(big.length)notes.push(big.length===1?`"${big[0].name}" pesa más de 50 MB.`:big.length+' archivos pesan más de 50 MB.');
   const out=[];let i=0;
   for(const f of list){
-    i++;msg.textContent=`Subiendo ${i} de ${list.length}…`;
-    const ext=extOf(f.name)||'mp3',id=crypto.randomUUID(),path=`${me.id}/${id}.${ext}`;
-    const up=await sb.storage.from('canciones').upload(path,f,{contentType:f.type||EXT[ext]||'audio/mpeg'});
-    if(up.error){notes.push(`No se pudo subir "${f.name}".`);continue}
+    i++;const mb=(f.size/1048576).toFixed(1);
+    const show=pr=>{msg.innerHTML=`Subiendo ${i} de ${list.length}: <b>${esc(f.name)}</b> (${mb} MB) · ${Math.round(pr*100)} %<span class="pbar"><span style="width:${Math.round(pr*100)}%"></span></span>`};show(0);
+    const ext=extOf(f.name)||'mp3',id=uuid(),path=`${me.id}/${id}.${ext}`;
+    const up=await putFile(path,f,f.type||EXT[ext]||'audio/mpeg',show);
+    if(up.error){notes.push(`No se pudo subir "${f.name}": ${up.error}.`);continue}
     const row={id,owner:me.id,title:f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim().slice(0,120)||'Canción',path,permiso_confirmado:true};
-    const ins=await sb.from('songs').insert(row);
+    let ins;try{ins=await withTimeout(sb.from('songs').insert(row),30000)}catch(e){ins={error:e}}
     if(ins.error){await sb.storage.from('canciones').remove([path]);notes.push(`No se pudo guardar "${f.name}".`);continue}
     out.push({...row,created_at:new Date().toISOString()});
   }
@@ -538,7 +563,7 @@ function openUpload(target){
   const l=target&&lists.find(x=>x.id===target);
   $('#sheetBox').innerHTML=`<h2>Subir música</h2>
   <p class="note">${l?'Se agregarán a "'+esc(l.name)+'" y a tu lista de reproducción.':'Se guardarán en tu lista de reproducción y la comunidad podrá escucharlas.'}</p>
-  <div class="tip"><b>Hasta ${MAXF} canciones por vez</b>, de hasta 50 MB cada una. Sirve cualquier formato de audio o video: MP3, M4A, WAV, AAC, OGG, OPUS, FLAC, AMR, WMA, MP4, MOV, MKV, WEBM, 3GP y más. De los videos solo se escucha el sonido.</div>
+  <div class="tip"><b>Hasta ${MAXF} canciones por vez</b>, de hasta 50 MB cada una. Sirve cualquier formato de audio o video: MP3, M4A, WAV, AAC, OGG, OPUS, FLAC, AMR, WMA, MP4, MOV, MKV, WEBM, 3GP y más. De los videos solo se escucha el sonido. Con datos móviles puede tardar unos minutos: no cierres esta ventana mientras sube.</div>
   <label class="drop"><input type="file" id="upIn" multiple><span class="dropi">+</span><span>Elegir canciones</span></label>
   <div class="msg ok" id="upM" aria-live="polite"></div>
   <button class="btn alt" data-m="close">Cerrar</button>`;
@@ -547,7 +572,8 @@ function openUpload(target){
   up.addEventListener('change',async()=>{
     const files=[...up.files];up.value='';if(!files.length||needNet())return;
     up.disabled=true;$('.drop').classList.add('busy');
-    const items=await uploadFiles(files,$('#upM'));
+    let items=[];
+    try{items=await uploadFiles(files,$('#upM'))}catch(err){$('#upM').textContent='No se pudo subir: '+(err&&err.message||err)+'. Cierra la app, ábrela de nuevo e inténtalo otra vez.'}
     if(upTarget&&items.length){const l=lists.find(x=>x.id===upTarget);if(l){const base=l.songs.length;
       await sb.from('playlist_songs').insert(items.map((s,k)=>({playlist_id:l.id,song_id:s.id,position:base+k})));l.songs.push(...items.map(s=>s.id))}}
     up.disabled=false;$('.drop').classList.remove('busy');route();
