@@ -165,6 +165,8 @@ h2{font-size:22px}.sec{margin-top:30px}
 .drop.busy{opacity:.6;pointer-events:none}
 .msg.ok{color:var(--ink);font-weight:600}
 #sheet .box{border-radius:28px 28px 0 0}
+.bigcount{display:grid;place-items:center;align-content:center;background:#ffffff14;box-shadow:none;color:#fff}.bigcount span{font:800 64px Sora,sans-serif;line-height:1;color:var(--sun)}.bigcount small{font-weight:700;color:#d5def3}
+.users li{padding:12px 14px;gap:12px}.ui{display:flex;flex-direction:column;min-width:0}.ui small{color:var(--mute);overflow-wrap:anywhere}
 .search{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:30px;padding:0 16px;box-shadow:var(--shadow);margin-bottom:12px;color:var(--mute)}
 .search input{border:0;background:none;min-height:50px;padding:0;color:var(--ink)}.search input:focus{outline:none}.search:focus-within{box-shadow:0 0 0 3px var(--sun)}
 .tools{display:flex;flex-wrap:wrap;gap:8px}.chip{display:inline-flex;align-items:center;gap:6px}.chip.sun{background:var(--sun);color:var(--sunInk)}
@@ -313,7 +315,7 @@ const KEY='cantico.cuentas';
 let saved;try{saved=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){saved=[]}
 const saveList=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}};
 const remember=p=>{saved=saved.filter(x=>x.id!==p.id);saved.unshift({id:p.id,nombre:p.nombre,apellido:p.apellido,email:p.email});saveList()};
-let me=null,linkUser=null;
+let me=null,linkUser=null,isAdmin=false;
 const VK='reproductor.boveda',AUTH_KEY='sb-ilcayolqpauxddfbpmrd-auth-token';
 let vault;try{vault=JSON.parse(localStorage.getItem(VK))||{}}catch(e){vault={}}
 const saveVault=()=>{try{localStorage.setItem(VK,JSON.stringify(vault))}catch(e){}};
@@ -606,6 +608,8 @@ async function start(){
     linkUser=user.email;$('#auth').classList.remove('hide');$('#app').classList.add('hide');view('register');
     $('#rE').value=user.email;return $('#rM').textContent='Tu correo ya está verificado. Completa tus datos para crear tu PIN.'}
   me=p;remember(p);
+  isAdmin=!!(vault[user.id]||{}).admin;
+  if(online())sb.rpc('soy_admin').then(r=>{if(!r.error){isAdmin=!!r.data;vault[user.id]={...(vault[user.id]||{}),admin:isAdmin};saveVault()}}).catch(()=>{});
   $('#auth').classList.add('hide');$('#app').classList.remove('hide');$('#nav').classList.remove('hide');placeNet();
   $('#meAv').textContent=initials(p);$('#meName').textContent=p.nombre;
   $('#main').innerHTML='<p class="note">Cargando…</p>';
@@ -636,6 +640,7 @@ function route(){
   const h=location.hash.slice(1);
   document.querySelectorAll('#nav [data-open]').forEach(b=>b.classList.toggle('on',b.dataset.open===(h==='crear-lista'?'':h)));
   if(h==='crear-lista')return renderCreate();
+  if(h==='usuarios')return isAdmin?renderUsers():(location.hash='');
   const l=listById(h);curList=l;
   if(!l){
     const mi=listById('mi-lista'),com=listById('comunidad');
@@ -683,6 +688,24 @@ async function favAll(btn){
     if(error)return toast('No se pudieron quitar. Intenta otra vez.');favs=favs.filter(id=>!ids.includes(id));toast('Quitadas de tu lista de reproducción.')}
   route();
 }
+/* ---------- usuarios registrados (solo administradores) ---------- */
+let users=null,uq='';
+async function renderUsers(){
+  curList=null;
+  $('#hero').innerHTML=`<div><button class="back" data-open="">← Inicio</button><h1>Usuarios registrados</h1><p id="uc">Cargando…</p></div><div class="art bigcount"><span id="ucn">…</span><small>usuarios</small></div>`;
+  $('#main').innerHTML='<p class="note">Cargando…</p>';
+  if(!online()){$('#main').innerHTML='<p class="note">Necesitas internet para ver los usuarios.</p>';return}
+  const {data,error}=await sb.rpc('admin_usuarios');
+  if(error){$('#main').innerHTML='<p class="note">No se pudo cargar la lista. Solo la cuenta administradora puede verla.</p>';return}
+  users=data||[];
+  const hoy=new Date(),d7=users.filter(u=>hoy-new Date(u.registrado)<7*864e5).length;
+  $('#ucn').textContent=users.length;$('#uc').textContent=`${users.length===1?'1 persona tiene':users.length+' personas tienen'} cuenta en Reproductor · ${d7} en los últimos 7 días.`;
+  $('#main').innerHTML=`<div class="search"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 16q-2.7 0-4.6-1.9T3 9.5t1.9-4.6T9.5 3t4.6 1.9T16 9.5q0 1.1-.3 2t-1 1.8l5.6 5.6-1.4 1.4-5.6-5.6q-.8.6-1.8.9T9.5 16m0-2q1.9 0 3.2-1.3T14 9.5t-1.3-3.2T9.5 5 6.3 6.3 5 9.5t1.3 3.2T9.5 14"/></svg><input id="uqi" type="search" placeholder="Buscar por nombre, correo o teléfono" aria-label="Buscar usuario" value="${esc(uq)}" autocomplete="off"></div>
+    <ul class="tracks users" id="ul"></ul><p class="note">Estos datos son privados: solo los ve la cuenta administradora.</p>`;
+  const draw=()=>{const q=norm(uq).trim();const f=users.filter(u=>!q||norm([u.nombre,u.apellido,u.email,u.telefono].join(' ')).includes(q)||digits(u.telefono).includes(digits(q)||'#'));
+    $('#ul').innerHTML=f.map(u=>`<li><span class="av">${esc(initials(u))}</span><span class="ui"><b>${esc(u.nombre+' '+u.apellido)}</b><small>${esc(u.email)}</small><small>${esc(fmtTel(u.telefono))} · ${u.canciones==1?'1 canción':u.canciones+' canciones'} · desde ${new Date(u.registrado).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'})}</small></span></li>`).join('')||'<li class="empty"><p>Nadie coincide con esa búsqueda.</p></li>'};
+  $('#uqi').addEventListener('input',e=>{uq=e.target.value;draw()});draw();
+}
 function renderCreate(){
   curList=null;
   $('#hero').innerHTML=`<div><button class="back" data-open="">← Inicio</button><h1>Nueva lista</h1><p>Ponle un nombre. Después podrás subir canciones a ella.</p></div><div class="art">${cover(2,3)}</div>`;
@@ -696,7 +719,7 @@ function renderCreate(){
 }
 window.addEventListener('hashchange',()=>{route();window.scrollTo(0,0)});
 document.addEventListener('click',async e=>{
-  const o=e.target.closest('[data-open]');if(o){e.preventDefault();if(location.hash.slice(1)===o.dataset.open)route();else location.hash=o.dataset.open;return}
+  const o=e.target.closest('[data-open]');if(o){e.preventDefault();if(o.closest('#sheet'))sheet.classList.add('hide');if(location.hash.slice(1)===o.dataset.open)route();else location.hash=o.dataset.open;return}
   const u=e.target.closest('[data-upload]');if(u){openUpload(u.dataset.upload);return}
   const p=e.target.closest('[data-play]');if(p){const l=listById(p.dataset.play);if(l){const v=curList&&curList.id===l.id&&query[l.id]?visibleTracks():l.tracks;playList(v.length?v:l.tracks,0)}return}
   const t=e.target.closest('[data-track]');if(t&&curList){playList(curList.tracks,+t.dataset.track);return}
@@ -740,7 +763,7 @@ const sheet=$('#sheet');
 function openSheet(){
   $('#sheetBox').innerHTML=`<h2>${esc(me.nombre+' '+me.apellido)}</h2><p class="note">${esc(me.email)} · ${esc(fmtTel(me.telefono))}</p>
   <h3 style="margin-top:16px">Cambiar de cuenta</h3><div class="saved">${saved.map(x=>`<button class="acct ${x.id===me.id?'on':''}" data-sw="${esc(x.id)}"><span class="av">${esc(initials(x))}</span><span>${esc(x.nombre+' '+x.apellido)}<small>${x.id===me.id?'Cuenta actual':'Pide PIN'}</small></span></button>`).join('')}</div>
-  ${installed()?'':'<button class="mi" data-install>Instalar app en este teléfono</button>'}<button class="mi" data-m="add">Agregar otra cuenta</button>
+  ${installed()?'':'<button class="mi" data-install>Instalar app en este teléfono</button>'}${isAdmin?'<button class="mi" data-open="usuarios">👥 Usuarios registrados</button>':''}<button class="mi" data-m="add">Agregar otra cuenta</button>
   <button class="mi danger" data-m="out">Cerrar sesión</button>
   <button class="mi" data-m="close">Cerrar menú</button>`;
   sheet.classList.remove('hide');
