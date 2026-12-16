@@ -165,6 +165,9 @@ h2{font-size:22px}.sec{margin-top:30px}
 .drop.busy{opacity:.6;pointer-events:none}
 .msg.ok{color:var(--ink);font-weight:600}
 #sheet .box{border-radius:28px 28px 0 0}
+.search{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:30px;padding:0 16px;box-shadow:var(--shadow);margin-bottom:12px;color:var(--mute)}
+.search input{border:0;background:none;min-height:50px;padding:0;color:var(--ink)}.search input:focus{outline:none}.search:focus-within{box-shadow:0 0 0 3px var(--sun)}
+.tools{display:flex;flex-wrap:wrap;gap:8px}.chip{display:inline-flex;align-items:center;gap:6px}.chip.sun{background:var(--sun);color:var(--sunInk)}
 .pbar{display:block;height:8px;border-radius:8px;background:var(--blue2);margin-top:8px;overflow:hidden}.pbar span{display:block;height:100%;background:var(--sun);transition:width .2s}
 /* reproductor flotante */
 #player{left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));border-radius:22px;padding:10px 12px 6px;background:#141c33f2;box-shadow:0 12px 30px #0006;backdrop-filter:blur(10px)}
@@ -651,9 +654,34 @@ function route(){
   const canUp=l.mine||l.own;
   $('#hero').innerHTML=`<div><button class="back" data-open="">← Inicio</button><h1>${esc(l.t)}</h1><p>${esc(l.d)} · ${plural(l.tracks.length)}</p>
     <div class="cta">${l.tracks.length?`<button class="btn" data-play="${esc(l.id)}">${ICON.play} Reproducir todo</button>`:''}${canUp?`<button class="btn ghost" data-upload="${l.own?esc(l.id):''}">${ICON.up} Subir música</button>`:''}</div></div><div class="art">${art(l)}</div>`;
-  $('#main').innerHTML=`${l.tracks.length?`<button class="chip" data-savelist="${esc(l.id)}">${l.tracks.every(t=>smeta[t.id])?'✓ Guardada para escuchar sin internet':'Guardar para escuchar sin internet'}</button>`:''}
+  const others=l.tracks.filter(t=>t.owner!==me.id);
+  $('#main').innerHTML=`${l.tracks.length?`<div class="search"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 16q-2.7 0-4.6-1.9T3 9.5t1.9-4.6T9.5 3t4.6 1.9T16 9.5q0 1.1-.3 2t-1 1.8l5.6 5.6-1.4 1.4-5.6-5.6q-.8.6-1.8.9T9.5 16m0-2q1.9 0 3.2-1.3T14 9.5t-1.3-3.2T9.5 5 6.3 6.3 5 9.5t1.3 3.2T9.5 14"/></svg><input id="q" type="search" placeholder="Buscar una canción" aria-label="Buscar una canción" value="${esc(query[l.id]||'')}" autocomplete="off"></div><p class="note hide" id="qn">No hay canciones con ese nombre.</p>`:''}
+    <div class="tools">${l.general&&others.length?`<button class="chip sun" data-favall>${ICON.ok} Seleccionar todas</button>`:''}${l.tracks.length?`<button class="chip" data-savelist="${esc(l.id)}">${l.tracks.every(t=>smeta[t.id])?'✓ Guardada para escuchar sin internet':'Guardar para escuchar sin internet'}</button>`:''}</div>
     <ul class="tracks">${l.tracks.map(row).join('')||`<li class="empty"><p>${l.mine?'Aquí aparecerán las canciones que subas y las que guardes de la comunidad con el botón +.':'Todavía no hay canciones aquí.'}</p></li>`}</ul>
     ${l.own?'<button class="link danger" data-dellist="'+esc(l.id)+'">Borrar esta lista</button>':''}`;
+  const qi_=$('#q');if(qi_){qi_.addEventListener('input',()=>{query[l.id]=qi_.value;filterTracks()});filterTracks()}
+}
+/* ---------- búsqueda y seleccionar todas ---------- */
+const query={};
+const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function visibleTracks(){if(!curList)return[];const q=norm(query[curList.id]||'').trim();return curList.tracks.filter(t=>!q||norm(t.title+' '+t.artist).includes(q))}
+function filterTracks(){
+  if(!curList)return;const q=norm(query[curList.id]||'').trim();let n=0;
+  document.querySelectorAll('.tracks [data-track]').forEach(b=>{const t=curList.tracks[+b.dataset.track];const show=!q||norm(t.title+' '+t.artist).includes(q);b.closest('li').classList.toggle('hide',!show);if(show)n++});
+  const qn=$('#qn');if(qn)qn.classList.toggle('hide',n>0);
+  const fa=$('[data-favall]');if(fa){const pend=visibleTracks().filter(t=>t.owner!==me.id&&!favs.includes(t.id));const vis=visibleTracks().filter(t=>t.owner!==me.id);
+    fa.dataset.mode=pend.length?'add':'remove';fa.innerHTML=pend.length?`${ICON.add} Seleccionar todas${q?' las encontradas':''} (${pend.length})`:(vis.length?`${ICON.ok} Todas en tu lista · Quitar todas`:'');fa.classList.toggle('hide',!vis.length)}
+}
+async function favAll(btn){
+  if(needNet())return;const vis=visibleTracks().filter(t=>t.owner!==me.id);
+  if(btn.dataset.mode==='add'){const pend=vis.filter(t=>!favs.includes(t.id));if(!pend.length)return;btn.disabled=true;
+    const {error}=await sb.from('guardadas').insert(pend.map(t=>({owner:me.id,song_id:t.id})));btn.disabled=false;
+    if(error)return toast('No se pudieron guardar. Intenta otra vez.');favs.unshift(...pend.map(t=>t.id));toast(`${pend.length===1?'1 canción guardada':pend.length+' canciones guardadas'} en tu lista de reproducción.`)}
+  else{if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Toca otra vez para quitarlas todas';return}
+    const ids=vis.map(t=>t.id).filter(id=>favs.includes(id));btn.disabled=true;
+    const {error}=await sb.from('guardadas').delete().eq('owner',me.id).in('song_id',ids);btn.disabled=false;
+    if(error)return toast('No se pudieron quitar. Intenta otra vez.');favs=favs.filter(id=>!ids.includes(id));toast('Quitadas de tu lista de reproducción.')}
+  route();
 }
 function renderCreate(){
   curList=null;
@@ -670,7 +698,7 @@ window.addEventListener('hashchange',()=>{route();window.scrollTo(0,0)});
 document.addEventListener('click',async e=>{
   const o=e.target.closest('[data-open]');if(o){e.preventDefault();if(location.hash.slice(1)===o.dataset.open)route();else location.hash=o.dataset.open;return}
   const u=e.target.closest('[data-upload]');if(u){openUpload(u.dataset.upload);return}
-  const p=e.target.closest('[data-play]');if(p){const l=listById(p.dataset.play);if(l)playList(l.tracks,0);return}
+  const p=e.target.closest('[data-play]');if(p){const l=listById(p.dataset.play);if(l){const v=curList&&curList.id===l.id&&query[l.id]?visibleTracks():l.tracks;playList(v.length?v:l.tracks,0)}return}
   const t=e.target.closest('[data-track]');if(t&&curList){playList(curList.tracks,+t.dataset.track);return}
   const fv=e.target.closest('[data-fav]');if(fv){if(needNet())return;const id=fv.dataset.fav;
     if(favs.includes(id)){favs=favs.filter(x=>x!==id);await sb.from('guardadas').delete().eq('song_id',id).eq('owner',me.id);toast('Quitada de tu lista.')}
@@ -682,6 +710,7 @@ document.addEventListener('click',async e=>{
   const r=e.target.closest('[data-rep]');if(r){if(needNet())return;if(!r.dataset.sure){r.dataset.sure=1;r.classList.add('warn');r.innerHTML='¿Reportar?';return}
     const {error}=await sb.from('reports').insert({song_id:r.dataset.rep,reporter:me.id});
     toast(error&&error.code==='23505'?'Ya habías reportado esta canción.':'Gracias. La revisaremos pronto.');r.disabled=true;r.innerHTML=ICON.ok;return}
+  const fa=e.target.closest('[data-favall]');if(fa){favAll(fa);return}
   const sv=e.target.closest('[data-savelist]');if(sv){const l=listById(sv.dataset.savelist);if(l)saveOffline(l,sv);return}
   const dl=e.target.closest('[data-dellist]');if(dl){if(needNet())return;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Toca otra vez para borrar la lista';return}
     await sb.from('playlists').delete().eq('id',dl.dataset.dellist);lists=lists.filter(x=>x.id!==dl.dataset.dellist);location.hash=''}
