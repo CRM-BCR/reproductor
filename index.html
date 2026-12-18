@@ -501,12 +501,21 @@ async function download(t){
     saveMeta()}catch(e){}
   return blob;
 }
+const isSaved=t=>!!(links[t.id]||smeta[t.id]);
 async function srcFor(t){
   if(links[t.id])return links[t.id];
-  let blob=await cachedBlob(t.id);
-  if(!blob){if(!online())throw new Error('Esta canción aún no está guardada en tu teléfono. Escúchala una vez con internet.');blob=await download(t)}
-  return links[t.id]=URL.createObjectURL(blob);
+  const blob=await cachedBlob(t.id);
+  if(blob)return links[t.id]=URL.createObjectURL(blob);
+  if(!online())throw new Error('Esta canción aún no está guardada en tu teléfono. Escúchala una vez con internet.');
+  // con internet: suena de inmediato desde el servidor y se guarda en el teléfono por detrás
+  let r;try{r=await withTimeout(sb.storage.from('canciones').createSignedUrl(t.path,6*3600),15000)}catch(e){throw new Error('La conexión está lenta. Toca la canción otra vez.')}
+  if(!r.data)throw new Error('No pudimos cargar la canción.');
+  return r.data.signedUrl;
 }
+/* guardar en el teléfono, una canción a la vez, sin frenar lo que suena */
+const bgQ=[];let bgRun=false;
+function bgSave(t){if(isSaved(t)||bgQ.some(x=>x.id===t.id))return;bgQ.push(t);if(!bgRun)bgNext()}
+async function bgNext(){bgRun=true;while(bgQ.length){const t=bgQ.shift();if(isSaved(t)||!online())continue;try{await download(t)}catch(e){}}bgRun=false}
 async function saveOffline(l,btn){
   if(needNet())return;const pend=l.tracks.filter(t=>!smeta[t.id]);
   if(!pend.length)return toast('Esta lista ya está guardada en tu teléfono.');
@@ -740,18 +749,28 @@ document.addEventListener('click',async e=>{
 });
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hide'),4000)}
 function playList(tr,i){queue=tr;qi=i;playCur()}
+let tok=0;
+function nextIdx(d){let i=qi+d;while(i>=0&&i<queue.length){if(online()||isSaved(queue[i]))return i;i+=d}return -1}
 async function playCur(){
-  const t=queue[qi];if(!t)return;
-  $('#player').classList.remove('hide');$('#pt').textContent=t.title;$('#ps').textContent=t.artist;$('#pc').innerHTML=songArt(t.id);
+  const my=++tok,t=queue[qi];if(!t)return;
+  au.pause();au.removeAttribute('src');au.load();$('#bar').value=0;
+  $('#player').classList.remove('hide');$('#pt').textContent=t.title;$('#ps').textContent='Cargando…';$('#pc').innerHTML=songArt(t.id);
   document.querySelectorAll('[data-track]').forEach(b=>b.classList.toggle('now',!!curList&&curList.tracks[b.dataset.track]&&curList.tracks[b.dataset.track].id===t.id));
-  try{au.src=await srcFor(t);au.play().catch(()=>{})}catch(err){toast(err.message)}
-  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:'Reproductor'});
+  if('mediaSession' in navigator)try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:'Reproductor'})}catch(e){}
+  let src;try{src=await srcFor(t)}catch(err){if(my===tok){$('#ps').textContent=t.artist;toast(err.message)}return}
+  if(my!==tok)return; // el usuario ya eligió otra canción: no mezclar
+  au.dataset.id=t.id;delete au.dataset.retry;au.src=src;$('#ps').textContent=t.artist;
+  au.play().catch(()=>{});
+  if(!src.startsWith('blob:'))bgSave(t);
 }
-$('#play').addEventListener('click',()=>{if(au.paused)au.play().catch(()=>{});else au.pause()});
-$('#next').addEventListener('click',()=>{if(qi<queue.length-1){qi++;playCur()}});
-$('#prev').addEventListener('click',()=>{if(au.currentTime>3)au.currentTime=0;else if(qi>0){qi--;playCur()}});
-au.addEventListener('error',()=>{if(au.src)toast('Este teléfono no puede reproducir el formato de esta canción. Prueba en otro teléfono o súbela en MP3 o M4A.')});
-au.addEventListener('ended',()=>{if(qi<queue.length-1){qi++;playCur()}});
+function go(d){const i=nextIdx(d);if(i<0){if(!online()&&d>0)toast('No hay más canciones guardadas en tu teléfono en esta lista.');return}qi=i;playCur()}
+$('#play').addEventListener('click',()=>{if(!au.getAttribute('src')){if(queue[qi])playCur();return}if(au.paused)au.play().catch(()=>{});else au.pause()});
+$('#next').addEventListener('click',()=>go(1));
+$('#prev').addEventListener('click',()=>{if(au.currentTime>3)au.currentTime=0;else go(-1)});
+au.addEventListener('error',()=>{if(!au.getAttribute('src'))return;const t=queue[qi];
+  if(t&&au.dataset.id===t.id&&!au.src.startsWith('blob:')&&!au.dataset.retry&&online()){au.dataset.retry=1;const my=tok;download(t).then(b=>{if(my!==tok)return;links[t.id]=URL.createObjectURL(b);au.src=links[t.id];au.play().catch(()=>{})}).catch(()=>{});return}
+  toast('Este teléfono no puede reproducir el formato de esta canción. Prueba en otro teléfono o súbela en MP3 o M4A.')});
+au.addEventListener('ended',()=>go(1));
 au.addEventListener('play',()=>$('#playIc').setAttribute('d','M6 4h4v16H6zM14 4h4v16h-4z'));
 au.addEventListener('pause',()=>$('#playIc').setAttribute('d','M7 4v16l13-8z'));
 au.addEventListener('timeupdate',()=>{if(au.duration)$('#bar').value=au.currentTime/au.duration*1000});
