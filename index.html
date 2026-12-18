@@ -144,6 +144,7 @@ h2{font-size:22px}.sec{margin-top:30px}
 .scb small{color:var(--mute);font-size:13px}
 .pi{position:absolute;right:8px;bottom:8px;width:38px;height:38px;border-radius:50%;background:var(--sun);color:var(--sunInk);display:grid;place-items:center;box-shadow:0 4px 12px #0004}
 .ia{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--blue2);color:var(--ink);display:grid;place-items:center;margin-left:6px}
+.ia.dl.ok{background:#2fb36d;color:#fff}.ia.dl .spin{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:gira .8s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}
 .ia.on{background:var(--sun);color:var(--sunInk)}.ia.warn{width:auto;padding:0 12px;border-radius:22px;background:#e5484d;color:#fff;font-size:13px;font-weight:700}
 .ia.sm{position:absolute;top:8px;right:8px;width:36px;height:36px;margin:0;background:#ffffffe6;color:#1f3b73;box-shadow:0 2px 8px #0003}.ia.sm.on{background:var(--sun);color:var(--sunInk)}
 .grid{gap:18px}.pl .cov{box-shadow:var(--shadow);border-radius:20px;transition:transform .2s}.pl:hover .cov{transform:translateY(-3px)}
@@ -489,7 +490,12 @@ const SC='reproductor-canciones',LIMITE=400*1024*1024; // hasta 400 MB de cancio
 let smeta;try{smeta=JSON.parse(localStorage.getItem('reproductor.guardadas'))||{}}catch(e){smeta={}}
 const saveMeta=()=>{try{localStorage.setItem('reproductor.guardadas',JSON.stringify(smeta))}catch(e){}};
 async function cachedBlob(id){try{const r=await (await caches.open(SC)).match('cancion/'+id);if(r){smeta[id]&&(smeta[id].t=Date.now(),saveMeta());return await r.blob()}}catch(e){}return null}
+const dling=new Set();
 async function download(t){
+  dling.add(t.id);refreshDl();
+  try{return await download0(t)}finally{dling.delete(t.id);refreshDl()}
+}
+async function download0(t){
   const {data}=await sb.storage.from('canciones').createSignedUrl(t.path,600);
   if(!data)throw new Error('No pudimos cargar la canción.');
   const r=await fetch(data.signedUrl);if(!r.ok)throw new Error('No pudimos cargar la canción.');
@@ -634,13 +640,16 @@ function listById(id){
 }
 const art=l=>l.id==='comunidad'?`<div class="comm"><svg viewBox="0 0 100 60" width="70%" aria-hidden="true"><g fill="#1f3b73"><circle cx="30" cy="18" r="10"/><circle cx="70" cy="18" r="10"/><circle cx="50" cy="14" r="12"/><path d="M14 58c0-14 7-24 16-24s16 10 16 24zM54 58c0-14 7-24 16-24s16 10 16 24z"/><path d="M30 60c0-18 9-30 20-30s20 12 20 30z" fill="#ff8a3d"/></g></svg></div>`:cover(l.pal,hnum(l.id));
 const card=l=>`<button class="pl" data-open="${esc(l.id)}"><div class="cov">${art(l)}</div><h3>${esc(l.t)}</h3><span>${plural(l.tracks.length)}</span></button>`;
-const ICON={play:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4v16l13-8z"/></svg>',up:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 16V7.8L8.4 10.4 7 9l5-5 5 5-1.4 1.4L13 7.8V16zM5 20v-2h14v2z"/></svg>',
+const ICON={down:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4h2v8.2l2.6-2.6L17 11l-5 5-5-5 1.4-1.4 2.6 2.6zM5 20v-2h14v2z"/></svg>',play:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4v16l13-8z"/></svg>',up:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 16V7.8L8.4 10.4 7 9l5-5 5 5-1.4 1.4L13 7.8V16zM5 20v-2h14v2z"/></svg>',
   add:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>',ok:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/></svg>',
   flag:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 21V4h9l.4 2H20v10h-7l-.4-2H7v7z"/></svg>',del:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 21q-.8 0-1.4-.6T5 19V6H4V4h5V3h6v1h5v2h-1v13q0 .8-.6 1.4T17 21zm2-4h2V8H9zm4 0h2V8h-2z"/></svg>'};
+const dlState=id=>smeta[id]?'ok':dling.has(id)?'busy':'';
+function dlBtn(t){const st=dlState(t.id);return `<button class="ia dl ${st}" data-dl="${esc(t.id)}" aria-label="${st==='ok'?'Guardada en tu teléfono':st?'Guardando…':'Guardar en el teléfono'}" title="${st==='ok'?'Guardada en tu teléfono':st?'Guardando…':'Guardar en el teléfono'}">${st==='ok'?ICON.ok:st?'<span class="spin"></span>':ICON.down}</button>`}
+function refreshDl(){document.querySelectorAll('[data-dl]').forEach(b=>{const t=songs.find(x=>x.id===b.dataset.dl);if(t)b.outerHTML=dlBtn(t)})}
 function actions(t){
-  if(t.owner===me.id)return `<button class="ia" data-del="${esc(t.id)}" aria-label="Borrar canción" title="Borrar">${ICON.del}</button>`;
+  if(t.owner===me.id)return dlBtn(t)+`<button class="ia" data-del="${esc(t.id)}" aria-label="Borrar canción" title="Borrar">${ICON.del}</button>`;
   const f=favs.includes(t.id);
-  return `<button class="ia ${f?'on':''}" data-fav="${esc(t.id)}" aria-label="${f?'Quitar de mi lista':'Guardar en mi lista'}" title="${f?'Quitar de mi lista':'Guardar en mi lista'}">${f?ICON.ok:ICON.add}</button><button class="ia" data-rep="${esc(t.id)}" aria-label="Reportar" title="Reportar">${ICON.flag}</button>`;
+  return dlBtn(t)+`<button class="ia ${f?'on':''}" data-fav="${esc(t.id)}" aria-label="${f?'Quitar de mi lista':'Guardar en mi lista'}" title="${f?'Quitar de mi lista':'Guardar en mi lista'}">${f?ICON.ok:ICON.add}</button><button class="ia" data-rep="${esc(t.id)}" aria-label="Reportar" title="Reportar">${ICON.flag}</button>`;
 }
 const row=(t,j)=>`<li><button class="tp ${queue[qi]&&queue[qi].id===t.id?'now':''}" data-track="${j}"><span class="th">${songArt(t.id)}</span><span>${esc(t.title)}<small>${esc(t.artist)}${smeta[t.id]?' · Guardada en el teléfono':''}</small></span></button>${actions(t)}</li>`;
 function route(){
@@ -732,6 +741,10 @@ document.addEventListener('click',async e=>{
   const u=e.target.closest('[data-upload]');if(u){openUpload(u.dataset.upload);return}
   const p=e.target.closest('[data-play]');if(p){const l=listById(p.dataset.play);if(l){const v=curList&&curList.id===l.id&&query[l.id]?visibleTracks():l.tracks;playList(v.length?v:l.tracks,0)}return}
   const t=e.target.closest('[data-track]');if(t&&curList){playList(curList.tracks,+t.dataset.track);return}
+  const dlb=e.target.closest('[data-dl]');if(dlb){const id=dlb.dataset.dl,t=songs.find(x=>x.id===id);if(!t)return;
+    if(smeta[id])return toast('Esta canción ya está guardada en tu teléfono. Puedes escucharla sin internet.');
+    if(dling.has(id))return toast('Guardando en tu teléfono…');
+    if(needNet())return;try{await download(t);toast('Guardada. Ya puedes escucharla sin internet.')}catch(err){toast('No se pudo guardar. Revisa tu conexión e inténtalo otra vez.')}return}
   const fv=e.target.closest('[data-fav]');if(fv){if(needNet())return;const id=fv.dataset.fav;
     if(favs.includes(id)){favs=favs.filter(x=>x!==id);await sb.from('guardadas').delete().eq('song_id',id).eq('owner',me.id);toast('Quitada de tu lista.')}
     else{favs.unshift(id);await sb.from('guardadas').insert({owner:me.id,song_id:id});toast('Guardada en tu lista de reproducción.')}
