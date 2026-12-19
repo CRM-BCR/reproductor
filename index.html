@@ -144,6 +144,7 @@ h2{font-size:22px}.sec{margin-top:30px}
 .scb small{color:var(--mute);font-size:13px}
 .pi{position:absolute;right:8px;bottom:8px;width:38px;height:38px;border-radius:50%;background:var(--sun);color:var(--sunInk);display:grid;place-items:center;box-shadow:0 4px 12px #0004}
 .ia{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--blue2);color:var(--ink);display:grid;place-items:center;margin-left:6px}
+.mi.share{display:flex;align-items:center;gap:10px;color:#25d366;font-weight:700}
 .ia.dl.ok{background:#2fb36d;color:#fff}.ia.dl .spin{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:gira .8s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}
 .ia.on{background:var(--sun);color:var(--sunInk)}.ia.warn{width:auto;padding:0 12px;border-radius:22px;background:#e5484d;color:#fff;font-size:13px;font-weight:700}
 .ia.sm{position:absolute;top:8px;right:8px;width:36px;height:36px;margin:0;background:#ffffffe6;color:#1f3b73;box-shadow:0 2px 8px #0003}.ia.sm.on{background:var(--sun);color:var(--sunInk)}
@@ -194,7 +195,7 @@ h2{font-size:22px}.sec{margin-top:30px}
 <section id="auth">
   <div class="band"><div class="in">
     <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#ff8a3d"/><path d="M13 9v11.5a3.5 3.5 0 1 1-2-3.2V9h9v3h-7z" fill="#1b1200"/></svg>Reproductor</div>
-    <h1 id="aT">Música cristiana en español, gratis y sin anuncios</h1>
+    <h1 id="aT">Música cristiana</h1>
     <p id="aS">Listas para orar, alabar y descansar. Crea tu cuenta para empezar.</p>
   </div></div>
   <div class="panel">
@@ -341,7 +342,7 @@ const initials=a=>(a.nombre[0]+a.apellido[0]).toUpperCase();
 const busy=(btn,on)=>{if(!btn)return;btn.disabled=on;btn.style.opacity=on?.6:1};
 
 /* ---------- vistas de acceso ---------- */
-const TITLES={welcome:['Música cristiana en español, gratis y sin anuncios','Listas para orar, alabar y descansar. Crea tu cuenta para empezar.'],
+const TITLES={welcome:['Música cristiana','Listas para orar, alabar y descansar. Crea tu cuenta para empezar.'],
 register:['Crea tu cuenta','Te pediremos tus datos una sola vez.'],verify:['Revisa tu correo','Te enviamos un código de 6 números.'],
 pin:['Último paso','Tu PIN protege tu cuenta.'],login:['Qué gusto verte','Entra con tu correo o teléfono y tu PIN.']};
 function view(v){
@@ -640,7 +641,7 @@ function listById(id){
 }
 const art=l=>l.id==='comunidad'?`<div class="comm"><svg viewBox="0 0 100 60" width="70%" aria-hidden="true"><g fill="#1f3b73"><circle cx="30" cy="18" r="10"/><circle cx="70" cy="18" r="10"/><circle cx="50" cy="14" r="12"/><path d="M14 58c0-14 7-24 16-24s16 10 16 24zM54 58c0-14 7-24 16-24s16 10 16 24z"/><path d="M30 60c0-18 9-30 20-30s20 12 20 30z" fill="#ff8a3d"/></g></svg></div>`:cover(l.pal,hnum(l.id));
 const card=l=>`<button class="pl" data-open="${esc(l.id)}"><div class="cov">${art(l)}</div><h3>${esc(l.t)}</h3><span>${plural(l.tracks.length)}</span></button>`;
-const ICON={down:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4h2v8.2l2.6-2.6L17 11l-5 5-5-5 1.4-1.4 2.6 2.6zM5 20v-2h14v2z"/></svg>',play:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4v16l13-8z"/></svg>',up:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 16V7.8L8.4 10.4 7 9l5-5 5 5-1.4 1.4L13 7.8V16zM5 20v-2h14v2z"/></svg>',
+const ICON={wa:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2m0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2m4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.5-.3"/></svg>',down:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4h2v8.2l2.6-2.6L17 11l-5 5-5-5 1.4-1.4 2.6 2.6zM5 20v-2h14v2z"/></svg>',play:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4v16l13-8z"/></svg>',up:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 16V7.8L8.4 10.4 7 9l5-5 5 5-1.4 1.4L13 7.8V16zM5 20v-2h14v2z"/></svg>',
   add:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>',ok:'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/></svg>',
   flag:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 21V4h9l.4 2H20v10h-7l-.4-2H7v7z"/></svg>',del:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 21q-.8 0-1.4-.6T5 19V6H4V4h5V3h6v1h5v2h-1v13q0 .8-.6 1.4T17 21zm2-4h2V8H9zm4 0h2V8h-2z"/></svg>'};
 const dlState=id=>smeta[id]?'ok':dling.has(id)?'busy':'';
@@ -741,6 +742,10 @@ document.addEventListener('click',async e=>{
   const u=e.target.closest('[data-upload]');if(u){openUpload(u.dataset.upload);return}
   const p=e.target.closest('[data-play]');if(p){const l=listById(p.dataset.play);if(l){const v=curList&&curList.id===l.id&&query[l.id]?visibleTracks():l.tracks;playList(v.length?v:l.tracks,0)}return}
   const t=e.target.closest('[data-track]');if(t&&curList){playList(curList.tracks,+t.dataset.track);return}
+  const sh=e.target.closest('[data-share]');if(sh){const url='https://crm-bcr.github.io/reproductor/',txt='Te invito a escuchar música cristiana en Reproductor. Instálala en tu teléfono, es gratis:';
+    if(sh.dataset.share==='os'){try{await navigator.share({title:'Reproductor',text:txt,url})}catch(err){}}
+    else location.href='https://wa.me/?text='+encodeURIComponent(txt+' '+url);
+    return}
   const dlb=e.target.closest('[data-dl]');if(dlb){const id=dlb.dataset.dl,t=songs.find(x=>x.id===id);if(!t)return;
     if(smeta[id])return toast('Esta canción ya está guardada en tu teléfono. Puedes escucharla sin internet.');
     if(dling.has(id))return toast('Guardando en tu teléfono…');
@@ -781,8 +786,11 @@ $('#play').addEventListener('click',()=>{if(!au.getAttribute('src')){if(queue[qi
 $('#next').addEventListener('click',()=>go(1));
 $('#prev').addEventListener('click',()=>{if(au.currentTime>3)au.currentTime=0;else go(-1)});
 au.addEventListener('error',()=>{if(!au.getAttribute('src'))return;const t=queue[qi];
-  if(t&&au.dataset.id===t.id&&!au.src.startsWith('blob:')&&!au.dataset.retry&&online()){au.dataset.retry=1;const my=tok;download(t).then(b=>{if(my!==tok)return;links[t.id]=URL.createObjectURL(b);au.src=links[t.id];au.play().catch(()=>{})}).catch(()=>{});return}
+  if(t&&au.dataset.id===t.id&&!au.src.startsWith('blob:')&&!au.dataset.retry&&online()){au.dataset.retry=1;const my=tok;download(t).then(b=>{if(my!==tok)return;links[t.id]=URL.createObjectURL(b);au.src=links[t.id];au.play().catch(()=>{})}).catch(()=>{if(my===tok)toast('La conexión está lenta y la canción se cortó. Tócala otra vez.')});return}
+  if(!au.src.startsWith('blob:')&&!online()){toast('Se cortó la conexión. Esta canción no estaba guardada en tu teléfono.');return}
   toast('Este teléfono no puede reproducir el formato de esta canción. Prueba en otro teléfono o súbela en MP3 o M4A.')});
+au.addEventListener('waiting',()=>{if(queue[qi])$('#ps').textContent='Cargando…'});
+au.addEventListener('playing',()=>{if(queue[qi])$('#ps').textContent=queue[qi].artist});
 au.addEventListener('ended',()=>go(1));
 au.addEventListener('play',()=>$('#playIc').setAttribute('d','M6 4h4v16H6zM14 4h4v16h-4z'));
 au.addEventListener('pause',()=>$('#playIc').setAttribute('d','M7 4v16l13-8z'));
@@ -795,7 +803,7 @@ const sheet=$('#sheet');
 function openSheet(){
   $('#sheetBox').innerHTML=`<h2>${esc(me.nombre+' '+me.apellido)}</h2><p class="note">${esc(me.email)} · ${esc(fmtTel(me.telefono))}</p>
   <h3 style="margin-top:16px">Cambiar de cuenta</h3><div class="saved">${saved.map(x=>`<button class="acct ${x.id===me.id?'on':''}" data-sw="${esc(x.id)}"><span class="av">${esc(initials(x))}</span><span>${esc(x.nombre+' '+x.apellido)}<small>${x.id===me.id?'Cuenta actual':'Pide PIN'}</small></span></button>`).join('')}</div>
-  ${installed()?'':'<button class="mi" data-install>Instalar app en este teléfono</button>'}${isAdmin?'<button class="mi" data-open="usuarios">👥 Usuarios registrados</button>':''}<button class="mi" data-m="add">Agregar otra cuenta</button>
+  ${installed()?'':'<button class="mi" data-install>Instalar app en este teléfono</button>'}${isAdmin?'<button class="mi" data-open="usuarios">👥 Usuarios registrados</button>':''}<button class="mi share" data-share="wa">${ICON.wa} Compartir la app por WhatsApp</button>${navigator.share?'<button class="mi" data-share="os">Compartir por otra app</button>':''}<button class="mi" data-m="add">Agregar otra cuenta</button>
   <button class="mi danger" data-m="out">Cerrar sesión</button>
   <button class="mi" data-m="close">Cerrar menú</button>`;
   sheet.classList.remove('hide');
